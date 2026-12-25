@@ -4,7 +4,7 @@
 
    更新がホーム画面アプリに確実に反映されるための方針:
    - 本体を更新したら CACHE_NAME のバージョンを上げ、index.html の
-     APP_VERSION と数字をそろえること（現在 v14）
+     APP_VERSION と数字をそろえること（現在 v15）
    - install: HTTPキャッシュを迂回して本体を取り直し、skipWaiting で
      待機させずに即時有効化する
    - activate: 旧バージョンのキャッシュを全て削除し、clients.claim で
@@ -12,7 +12,7 @@
      一度だけ自動リロードする）
    - ページ遷移はネットワーク優先＋HTTPキャッシュ迂回。オフライン時のみ
      キャッシュした本体を返す */
-const CACHE_NAME = 'image-reader-v14';
+const CACHE_NAME = 'image-reader-v15';
 const APP_SHELL = [
   './',
   './index.html',
