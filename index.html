@@ -374,7 +374,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
   <details class="help">
     <summary>使い方</summary>
     <ul>
-      <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。サブフォルダーの画像もそのまま含まれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
+      <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。フォルダーの中にサブフォルダーがある場合は、サブフォルダーごとに別々のアルバムに分かれ、アルバム名はそのサブフォルダーの名前になります（親フォルダー直下の画像は親フォルダー名のアルバムになります）。ZIPの中にサブフォルダーがある場合も同じです。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
       <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると全画面の1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。上下のバーは画像の上に重なって表示され、画面中央をタップすると表示／非表示を切り替えられます（しばらく操作しないと自動で消えます）。ページ数はバーと一緒に画面中央に表示され、それをタップすると好きな位置へ移動できます。表示モードや背景色などは≡の表示設定から。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
       <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
@@ -1032,20 +1032,56 @@ async function exportZIP(book) {
 }
 
 /* ---------------- 取り込み ---------------- */
-/* items: [{blob, path}] をアルバムごとにまとめる。path先頭がアルバム名。
-   画像の並びは取り込んだ順のまま保持する（追加順が基本）。 */
-function groupIntoBooks(items, fallbackTitle) {
-  const byBook = new Map();
+/* items: [{blob, path}] をアルバムごとにまとめる。
+   親フォルダーの中にサブフォルダーがある場合は、サブフォルダーごとに
+   別々のアルバムに分け、アルバム名はそのサブフォルダーの名前にする。
+   親フォルダー直下の画像は親フォルダー名のアルバムにまとめる。
+   サブフォルダーのさらに下の階層は、そのアルバム内のフォルダー名として残す。
+   アルバムの並びも画像の並びも、取り込んだ順（初出順）のまま保持する。
+
+   ZIPの場合（fromZip）:
+   - 中身が1つのフォルダーにまとまっているZIPは、そのフォルダーを親として扱う
+     （直下の画像だけなら従来どおりZIP名のアルバムにする）
+   - それ以外（直下に画像がある／フォルダーが複数ある）はZIP自体を親として扱い、
+     直下の画像はZIP名、フォルダーはそれぞれその名前のアルバムにする */
+function groupIntoBooks(items, fallbackTitle, fromZip) {
+  const parsed = [];
   for (const it of items) {
     const parts = it.path.split('/').filter(Boolean);
-    let title, rest;
-    if (parts.length >= 2) { title = parts[0]; rest = parts.slice(1); }
-    else { title = fallbackTitle; rest = parts; }
-    if (!byBook.has(title)) byBook.set(title, []);
-    byBook.get(title).push({ blob: it.blob, rest });
+    if (parts.length) parsed.push({ blob: it.blob, parts });
+  }
+  // ZIPの中身が単一フォルダーにまとまっているか
+  let zipRoot = null, zipHasSub = false;
+  if (fromZip && parsed.length && parsed.every(p => p.parts.length >= 2)) {
+    const top = parsed[0].parts[0];
+    if (parsed.every(p => p.parts[0] === top)) {
+      zipRoot = top;
+      zipHasSub = parsed.some(p => p.parts.length >= 3);
+    }
+  }
+  const byBook = new Map(); // key -> {title, list}（同名サブフォルダーは親ごとに分ける）
+  const add = (key, title, blob, rest) => {
+    if (!byBook.has(key)) byBook.set(key, { title, list: [] });
+    byBook.get(key).list.push({ blob, rest });
+  };
+  for (const { blob, parts } of parsed) {
+    if (zipRoot !== null) {
+      const rel = parts.slice(1); // 親フォルダーからの相対パス
+      if (rel.length >= 2) add(zipRoot + '\0' + rel[0], rel[0], blob, rel.slice(1));
+      else add(zipRoot, zipHasSub ? zipRoot : fallbackTitle, blob, rel);
+    } else if (fromZip) {
+      if (parts.length >= 2) add(parts[0], parts[0], blob, parts.slice(1));
+      else add('\0loose', fallbackTitle, blob, parts);
+    } else if (parts.length >= 3) {
+      add(parts[0] + '\0' + parts[1], parts[1], blob, parts.slice(2));
+    } else if (parts.length === 2) {
+      add(parts[0], parts[0], blob, parts.slice(1));
+    } else {
+      add('\0loose', fallbackTitle, blob, parts);
+    }
   }
   const result = [];
-  for (const [title, list] of byBook) {
+  for (const { title, list } of byBook.values()) {
     const pages = list.map(it => ({
       blob: it.blob,
       name: it.rest[it.rest.length - 1],
@@ -1121,12 +1157,15 @@ function hideImport() {
   clearInterval(importState.timer);
   importState.timer = 0;
 }
+let lastBookCreatedAt = 0;
 async function saveBook(group, source, progressFn) {
   const id = uid();
   const sizeBytes = group.pages.reduce((s, p) => s + p.blob.size, 0);
+  // 一度に複数アルバムを取り込んでも追加順が崩れないよう、時刻を1msずつずらす
+  lastBookCreatedAt = Math.max(Date.now(), lastBookCreatedAt + 1);
   const book = {
     id, title: group.title, source,
-    createdAt: Date.now(), lastReadAt: 0,
+    createdAt: lastBookCreatedAt, lastReadAt: 0,
     pageCount: group.pages.length, chapters: group.chapters,
     coverThumb: null, sizeBytes, progressPage: 0, bookmarks: []
   };
@@ -1205,16 +1244,16 @@ async function importGroups(groups, source, stats) {
       }
     } catch (e) { /* 無視 */ }
   }
-  // 同名チェック
-  for (const g of groups) {
-    const dup = books.find(b => b.title === g.title && b.pageCount === g.pages.length);
-    if (dup) {
-      hideImport();
-      const ok = await askModal('同じアルバムがありそうです',
-        '「' + g.title + '」（' + g.pages.length + '枚）はすでに追加されています。もう1件として追加しますか？', '追加する');
-      if (!ok) { showImportResult('取り込みをキャンセルしました。'); return []; }
-      break;
-    }
+  // 同名チェック（サブフォルダー分けで複数アルバムになる場合もまとめて確認）
+  const dups = groups.filter(g =>
+    books.some(b => b.title === g.title && b.pageCount === g.pages.length));
+  if (dups.length) {
+    hideImport();
+    const names = dups.slice(0, 5).map(g => '「' + g.title + '」（' + g.pages.length + '枚）').join('、') +
+      (dups.length > 5 ? 'ほか' + (dups.length - 5) + '件' : '');
+    const ok = await askModal('同じアルバムがありそうです',
+      names + 'はすでに追加されています。もう1件として追加しますか？', '追加する');
+    if (!ok) { showImportResult('取り込みをキャンセルしました。'); return []; }
   }
   const saved = [];
   let donePages = 0;
@@ -1241,9 +1280,11 @@ async function importGroups(groups, source, stats) {
   try { await refreshLibrary(); } catch (e) { /* 保存自体は完了している */ }
   const sec = stats.startedAt ? Math.max(1, Math.round((Date.now() - stats.startedAt) / 1000)) : 0;
   const skippedNote = stats.skipped ? '（画像以外 ' + stats.skipped + '件は除きました）' : '';
-  showImportResult('<b>取り込み完了</b>：' + saved.length + '件のアルバム・' + totalPages + '枚' +
+  // 完了表示は実際に保存できたアルバム数・枚数で出す
+  const savedPages = saved.reduce((s, b) => s + b.pageCount, 0);
+  showImportResult('<b>取り込み完了</b>：' + saved.length + '件のアルバム・' + savedPages + '枚' +
     (sec ? '・' + sec + '秒' : '') + skippedNote);
-  toast(saved.length + '件のアルバム・' + totalPages + '枚を取り込みました', null, null, 6000);
+  toast(saved.length + '件のアルバム・' + savedPages + '枚を取り込みました', null, null, 6000);
   return saved;
 }
 /* 拡張子もtypeも無いファイル（Androidのファイル選択で起きる）は中身で判定する */
@@ -1276,20 +1317,20 @@ async function importFiles(fileList) {
   const imageItems = [], zipFiles = [], unknown = [];
   let skipped = 0;
   const skippedExt = new Map();
-  for (const f of files) {
+  files.forEach((f, seq) => {
     const path = (f.webkitRelativePath || f.name || '').replace(/\\/g, '/');
-    if (/(^|\/)(__MACOSX|\.)/.test(path) || !f.size) { skipped++; continue; }
+    if (/(^|\/)(__MACOSX|\.)/.test(path) || !f.size) { skipped++; return; }
     if (ZIP_EXT.test(f.name)) zipFiles.push(f);
     else if (IMG_EXT.test(f.name) || (f.type && f.type.startsWith('image/'))) {
-      imageItems.push({ blob: f, path });
-    } else unknown.push({ f, path });
-  }
+      imageItems.push({ blob: f, path, seq });
+    } else unknown.push({ f, path, seq });
+  });
   // 判定できなかったものは中身を確認（並列でまとめて）
   for (let i = 0; i < unknown.length; i += 16) {
     const batch = unknown.slice(i, i + 16);
     const types = await Promise.all(batch.map(u => sniffImageType(u.f)));
     batch.forEach((u, j) => {
-      if (types[j]) imageItems.push({ blob: new Blob([u.f], { type: types[j] }), path: u.path });
+      if (types[j]) imageItems.push({ blob: new Blob([u.f], { type: types[j] }), path: u.path, seq: u.seq });
       else {
         skipped++;
         const m = /\.([a-z0-9]+)$/i.exec(u.f.name || '');
@@ -1303,6 +1344,7 @@ async function importFiles(fileList) {
   }
   try {
     const groups = [];
+    imageItems.sort((a, b) => a.seq - b.seq); // 中身判定した分も含め、選択順のまま
     if (imageItems.length) {
       const looseTitle = '画像 ' + new Date().toLocaleDateString('ja-JP') + ' ' +
         new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
@@ -1314,11 +1356,8 @@ async function importFiles(fileList) {
       const items = await parseZip(zf);
       if (!items.length) { skipped++; continue; }
       const title = zf.name.replace(ZIP_EXT, '');
-      const tops = new Set(items.map(it => it.path.split('/')[0]));
-      const stripped = (tops.size === 1 && items.every(it => it.path.includes('/')))
-        ? items.map(it => ({ blob: it.blob, path: title + '/' + it.path.split('/').slice(1).join('/') }))
-        : items.map(it => ({ blob: it.blob, path: title + '/' + it.path }));
-      groups.push(...groupIntoBooks(stripped, title));
+      // ZIP内のサブフォルダーごとに分ける（分け方は groupIntoBooks 参照）
+      groups.push(...groupIntoBooks(items, title, true));
     }
     if (!groups.length) {
       hideImport();
