@@ -112,7 +112,7 @@ select.sort{min-height:44px;border:1px solid var(--line);border-radius:10px;back
 .book .meta{font-size:12.5px;color:var(--sub);margin:0 0 8px}
 .progress{height:6px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;margin-bottom:11px}
 .progress i{display:block;height:100%;background:var(--green)}
-.book .row{display:grid;grid-template-columns:1fr auto auto auto;gap:7px}
+.book .row{display:grid;grid-template-columns:1fr auto;gap:7px}
 .book .row .iconbtn{width:40px}
 .book .read{padding:6px 8px;white-space:nowrap}
 .iconbtn{display:inline-grid;place-items:center;width:40px;min-height:40px;border-radius:10px;
@@ -355,7 +355,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
       <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。サブフォルダーの画像もそのまま含まれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
       <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。中央タップでバーの表示／非表示。表示モードや背景色などは≡の表示設定から。画像番号をタップすると好きな位置へ移動できます。</li>
-      <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、大事なアルバムはZIP書き出しでバックアップを。</li>
+      <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
       <li><b>ホーム画面に追加</b>：Android（Chrome）は「アプリをインストール」、iPhone（Safari）は共有ボタンから「ホーム画面に追加」。</li>
       <li><b>GitHub Pages</b>：同梱ファイルをリポジトリにpushし、<code>Settings → Pages</code> の Source を <code>GitHub Actions</code> に。詳しくは同梱のREADMEへ。</li>
     </ul>
@@ -504,8 +504,13 @@ function openDB() {
       }
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => { dbPromise = null; reject(req.error); };
+    req.onblocked = () => { dbPromise = null; reject(new Error('保存領域が他のタブに占有されています。他のタブやアプリを閉じてからもう一度お試しください')); };
   });
   return dbPromise;
 }
@@ -575,16 +580,19 @@ async function loadSettings() {
 function saveSettings() { dbPut('meta', { key: 'settings', value: { ...settings } }).catch(() => {}); }
 
 /* ---------------- modal ---------------- */
-function showModal({ title, bodyHTML, text, buttons }) {
+function showModal({ title, build, text, buttons }) {
   return new Promise(resolve => {
     const scrim = $('#modalScrim');
     $('#modalTitle').textContent = title;
+    // text は必ず textContent で入れる（フォルダー名等に記号が含まれても実行されない）
+    const body = $('#modalBody');
+    body.replaceChildren();
     if (text != null) {
       const para = document.createElement('p');
       para.textContent = text;
-      $('#modalBody').replaceChildren(para);
-    } else {
-      $('#modalBody').innerHTML = bodyHTML || '';
+      body.appendChild(para);
+    } else if (build) {
+      build(body);
     }
     const acts = $('#modalActs');
     acts.innerHTML = '';
@@ -659,11 +667,10 @@ function renderShelf() {
         '<button class="btn primary small read"><svg class="ic"><use href="#i-grid"/></svg>開く</button>' +
         '<button class="iconbtn danger act-delete" title="削除" aria-label="削除"><svg class="ic"><use href="#i-trash"/></svg></button>' +
       '</div>';
-    card.querySelector('.cover').onclick = () => openBook(book.id);
-    card.querySelector('.read').onclick = () => openBook(book.id);
-    card.querySelector('.act-rename').onclick = () => renameBook(book);
-    card.querySelector('.act-export').onclick = () => exportZIP(book);
-    card.querySelector('.act-delete').onclick = () => deleteBookFlow(book);
+    const on = (sel, fn) => { const el = card.querySelector(sel); if (el) el.onclick = fn; };
+    on('.cover', () => openBook(book.id));
+    on('.read', () => openBook(book.id));
+    on('.act-delete', () => deleteBookFlow(book));
     shelf.appendChild(card);
   });
   $('#statBooks').textContent = books.length;
@@ -673,7 +680,13 @@ function renderShelf() {
 async function renameBook(book) {
   const v = await showModal({
     title: 'アルバム名を変更',
-    bodyHTML: '<input type="text" value="' + esc(book.title) + '" aria-label="アルバム名">',
+    build: body => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = book.title;
+      input.setAttribute('aria-label', 'アルバム名');
+      body.appendChild(input);
+    },
     buttons: [
       { label: 'キャンセル', value: null },
       { label: '変更する', kind: 'primary', onClick: body => {
@@ -938,7 +951,7 @@ async function generateMissingCovers() {
       if (!thumb) continue;
       book.coverThumb = thumb;
       await dbPut('books', book).catch(() => {});
-      if (!$('#reader').classList.contains('on')) renderShelf();
+      if (!$('#reader').classList.contains('on')) { try { renderShelf(); } catch (e) {} }
       await nextFrame();
     }
   } finally { coverQueueRunning = false; }
@@ -976,35 +989,54 @@ async function saveBook(group, source, progressFn) {
     pageCount: group.pages.length, chapters: group.chapters,
     coverThumb: null, sizeBytes, progressPage: 0, bookmarks: []
   };
+  const putPages = (slice, base, onDone) => idbTx(['pages'], 'readwrite', tx => {
+    const store = tx.objectStore('pages');
+    slice.forEach((pg, j) => {
+      const idx = base + j;
+      const req = store.put({
+        id: id + '/' + String(idx).padStart(6, '0'),
+        bookId: id, idx, name: pg.name, chapterName: pg.chapterName,
+        blob: pg.blob.type ? pg.blob : new Blob([pg.blob], { type: mimeOf(pg.name) })
+      });
+      if (onDone) req.onsuccess = onDone;
+    });
+  });
   try {
     await dbPut('books', book);
-    /* まとめて保存する: 容量48MBか300枚ごとに1トランザクション。
-       進捗はput完了ごとに数えるので、バーが止まって見えない。 */
+    /* まとめて保存する: 容量16MBか100枚ごとに1トランザクション。
+       Androidでは大きな一括保存が中断されることがあるため、失敗した
+       まとまりは1枚ずつ再試行し、それでもダメなら中身を読み直して
+       Blob化してから保存する。 */
     const total = group.pages.length;
     let done = 0, i = 0;
+    const tick = () => {
+      done++;
+      if (progressFn && (done % 4 === 0 || done === total)) progressFn(done / total, done);
+    };
     while (i < total) {
       let end = i, bytes = 0;
-      while (end < total && end - i < 300 && bytes < 48 * 1024 * 1024) {
+      while (end < total && end - i < 100 && bytes < 16 * 1024 * 1024) {
         bytes += group.pages[end].blob.size;
         end++;
       }
       const slice = group.pages.slice(i, end);
-      const base = i;
-      await idbTx(['pages'], 'readwrite', tx => {
-        const store = tx.objectStore('pages');
-        slice.forEach((pg, j) => {
-          const idx = base + j;
-          const req = store.put({
-            id: id + '/' + String(idx).padStart(6, '0'),
-            bookId: id, idx, name: pg.name, chapterName: pg.chapterName,
-            blob: pg.blob.type ? pg.blob : new Blob([pg.blob], { type: mimeOf(pg.name) })
-          });
-          req.onsuccess = () => {
-            done++;
-            if (progressFn && (done % 4 === 0 || done === total)) progressFn(done / total, done);
-          };
-        });
-      });
+      try {
+        await putPages(slice, i, tick);
+      } catch (chunkErr) {
+        if (chunkErr && chunkErr.name === 'QuotaExceededError') throw chunkErr;
+        done = i; // まとまり分は数え直す
+        for (let j = 0; j < slice.length; j++) {
+          try {
+            await putPages([slice[j]], i + j, null);
+          } catch (pageErr) {
+            if (pageErr && pageErr.name === 'QuotaExceededError') throw pageErr;
+            const buf = await slice[j].blob.arrayBuffer();
+            const copy = { ...slice[j], blob: new Blob([buf], { type: slice[j].blob.type || mimeOf(slice[j].name) }) };
+            await putPages([copy], i + j, null);
+          }
+          tick();
+        }
+      }
       i = end;
       await nextFrame(); // 進捗表示を描かせる
     }
@@ -1065,7 +1097,7 @@ async function importGroups(groups, source, stats) {
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persist().catch(() => {});
   }
-  await refreshLibrary();
+  try { await refreshLibrary(); } catch (e) { /* 保存自体は完了している */ }
   const sec = stats.startedAt ? Math.max(1, Math.round((Date.now() - stats.startedAt) / 1000)) : 0;
   const skippedNote = stats.skipped ? '（画像以外 ' + stats.skipped + '件は除きました）' : '';
   showImportResult('<b>取り込み完了</b>：' + saved.length + '件のアルバム・' + totalPages + '枚' +
@@ -1166,8 +1198,9 @@ async function importFiles(fileList) {
       { selected: files.length, skipped, startedAt });
   } catch (e) {
     hideImport();
-    showImportResult('取り込みに失敗しました：' + esc(e.message || String(e)));
-    toast('取り込みに失敗しました: ' + (e.message || e), null, null, 7000);
+    const detail = (e && e.name && e.name !== 'Error' ? e.name + ': ' : '') + ((e && e.message) || String(e));
+    showImportResult('取り込みに失敗しました：' + esc(detail));
+    toast('取り込みに失敗しました: ' + detail, null, null, 9000);
   }
 }
 /* ドラッグ＆ドロップ（フォルダー再帰走査） */
@@ -1599,10 +1632,22 @@ async function jumpToPage() {
   const total = R.pages.length;
   const promise = showModal({
     title: '画像へ移動',
-    bodyHTML: '<div class="jump-row">' +
-      '<input type="range" id="jumpSlider" min="1" max="' + total + '" value="' + (R.cur + 1) + '" aria-label="画像の位置">' +
-      '<input type="number" id="jumpInput" min="1" max="' + total + '" value="' + (R.cur + 1) + '" aria-label="画像番号">' +
-      '<span class="total">/ ' + total + '</span></div>',
+    build: body => {
+      const row = document.createElement('div');
+      row.className = 'jump-row';
+      const slider = document.createElement('input');
+      slider.type = 'range'; slider.id = 'jumpSlider';
+      slider.min = '1'; slider.max = String(total); slider.value = String(R.cur + 1);
+      slider.setAttribute('aria-label', '画像の位置');
+      const num = document.createElement('input');
+      num.type = 'number'; num.id = 'jumpInput';
+      num.min = '1'; num.max = String(total); num.value = String(R.cur + 1);
+      num.setAttribute('aria-label', '画像番号');
+      const tot = document.createElement('span');
+      tot.className = 'total'; tot.textContent = '/ ' + total;
+      row.append(slider, num, tot);
+      body.appendChild(row);
+    },
     buttons: [
       { label: 'キャンセル', value: null },
       { label: '移動する', kind: 'primary', onClick: body => {
