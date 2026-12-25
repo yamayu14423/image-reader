@@ -5,29 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#0d1117" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Image Reader" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="description" content="画像フォルダーやZIPを取り込んで、オフラインでも見られる画像ビューア" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1117'/%3E%3Crect x='10' y='14' width='44' height='36' rx='4' fill='none' stroke='%234493f8' stroke-width='4'/%3E%3Ccircle cx='22' cy='26' r='4' fill='%233fb950'/%3E%3Cpath d='M12 46 L28 32 L38 41 L44 36 L52 46 Z' fill='%234493f8'/%3E%3C/svg%3E" />
 <title>Image Reader</title>
 <script>
 /* PWA manifest: GitHub Pages上ではルートの manifest.webmanifest、
    それ以外（プレビュー等）では assets/ 配下の複製を使う。
-   HEADで存在確認してから差し込むので、404のコンソールエラーは出ない。 */
+   ホーム画面追加・インストール判定に間に合うよう、非同期の存在確認はせず
+   読み込み直後に同期で差し込む。 */
 (function () {
   if (!/^https?:$/.test(location.protocol)) return;
-  function addLinks(root) {
-    var l = document.createElement('link');
-    l.rel = 'manifest';
-    l.href = root ? 'manifest.webmanifest' : 'assets/manifest.webmanifest';
-    document.head.appendChild(l);
-    var a = document.createElement('link');
-    a.rel = 'apple-touch-icon';
-    a.href = root ? 'icons/icon-192.png' : 'assets/icon-192.png';
-    document.head.appendChild(a);
-  }
-  if (location.pathname.indexOf('/spaces/') >= 0) { addLinks(false); return; }
-  fetch('manifest.webmanifest', { method: 'HEAD' }).then(function (r) {
-    addLinks(r.ok);
-  }).catch(function () { addLinks(false); });
+  var root = location.pathname.indexOf('/spaces/') < 0;
+  var l = document.createElement('link');
+  l.rel = 'manifest';
+  l.href = root ? 'manifest.webmanifest' : 'assets/manifest.webmanifest';
+  document.head.appendChild(l);
+  var a = document.createElement('link');
+  a.rel = 'apple-touch-icon';
+  a.href = root ? 'icons/icon-192.png' : 'assets/icon-192.png';
+  document.head.appendChild(a);
 })();
 </script>
 <style>
@@ -54,6 +54,10 @@ svg.ic{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-wid
   backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .topbar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px}
 .brand{font-size:17px;font-weight:700;letter-spacing:.03em}
+.app-version{font-size:11.5px;font-weight:700;color:var(--sub);font-variant-numeric:tabular-nums;align-self:flex-end;padding-bottom:2px}
+.version-line{margin-top:22px;padding-top:14px;border-top:1px solid var(--line);color:var(--sub);font-size:13px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.version-line b{color:var(--ink);font-variant-numeric:tabular-nums}
 .topbar .sp{flex:1}
 .badge{display:none;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--green);
   border:1px solid var(--green);border-radius:999px;padding:3px 11px}
@@ -335,6 +339,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 <header class="topbar">
   <div class="topbar-in">
     <div class="brand">Image Reader</div>
+    <span class="app-version" id="appVersion" title="現在のバージョン"></span>
     <div class="sp"></div>
     <span class="badge" id="offlineBadge"><svg class="ic"><use href="#i-offline"/></svg>オフライン</span>
     <button class="btn small primary" id="installBtn" hidden><svg class="ic"><use href="#i-install"/></svg>インストール</button>
@@ -376,9 +381,9 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
     <ul>
       <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。フォルダーの中にサブフォルダーがある場合は、画像が直接入っているフォルダーごとに別々のアルバムに分かれ、アルバム名はそのフォルダーの名前になります（階層が深くても途中でまとめません。親フォルダー直下の画像は親フォルダー名のアルバムになります）。ZIPの中にサブフォルダーがある場合も同じです。以前のバージョンでまとまって取り込まれたアルバムも、起動時に自動でサブフォルダーごとに分かれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
-      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると全画面の1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。上下のバーは画像の上に重なって表示され、画面中央をタップすると表示／非表示を切り替えられます（しばらく操作しないと自動で消えます）。ページ数はバーと一緒に画面中央に表示され、それをタップすると好きな位置へ移動できます。表示モードや背景色などは≡の表示設定から。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
+      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると全画面の1枚表示になり、左右タップ・スワイプ（軽いフリックでも可）・矢印キーで送れます。上下のバーは画像の上に重なって表示され、画面中央をタップすると表示／非表示を切り替えられます（表示後、約3秒操作しないと自動で消えます。表示設定パネルを開いている間は消えません）。ページ数はバーと一緒に画面中央に表示され、それをタップすると好きな位置へ移動できます。表示モードや背景色などは≡の表示設定から。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
       <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
-      <li><b>ホーム画面に追加</b>：Android（Chrome）は「アプリをインストール」、iPhone（Safari）は共有ボタンから「ホーム画面に追加」。</li>
+      <li><b>ホーム画面に追加</b>：Android（Chrome）は「アプリをインストール」、iPhone／iPad（Safari）は共有ボタンから「ホーム画面に追加」。追加したアプリは起動時と画面に戻ったときに更新を自動確認し、新しいバージョンがあれば自動で読み込み直します。現在のバージョンは画面上部のタイトル横（表示設定パネル内にも）に表示されます。</li>
       <li><b>GitHub Pages</b>：同梱ファイルをリポジトリにpushし、<code>Settings → Pages</code> の Source を <code>GitHub Actions</code> に。詳しくは同梱のREADMEへ。</li>
     </ul>
   </details>
@@ -465,6 +470,9 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
    ZIP展開は自前パーサー + DecompressionStream、保存はIndexedDB
    アルバムも画像も、基本の並びは追加順（取り込んだ順）
    ============================================================ */
+/* 本体バージョン。sw.js の CACHE_NAME（image-reader-v14）と数字をそろえること。
+   更新したら両方を上げる。画面上部と表示設定パネルに表示される。 */
+const APP_VERSION = 'v14';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -676,6 +684,7 @@ async function applyNav(target, prev) {
     // パネル／モーダルから戻った場合は、現在の画像位置を維持する
   }
   if (target.level === 'panel' && R.book) openPanelInternal();
+  else pokeChrome(); // 戻ってきた画面でも自動非表示を取りこぼさない
 }
 function initNav() {
   try { history.replaceState({ ir: 1, ...navCurrent }, ''); }
@@ -1459,7 +1468,7 @@ async function importDrop(dataTransfer) {
 const R = {
   book: null, pages: [], cur: 0, view: 'grid',
   urls: new Map(), thumbUrls: new Map(), zoom: 1, tx: 0, ty: 0,
-  chromeTimer: 0, saveTimer: 0, panel: null, scrollIO: null, gridIO: null
+  chromeTimer: 0, chromeHold: false, saveTimer: 0, panel: null, scrollIO: null, gridIO: null
 };
 function pageURL(idx) {
   const pg = R.pages[idx];
@@ -1661,6 +1670,7 @@ function closeReaderInternal() {
   document.body.style.overflow = '';
   closePanelInternal();
   $('#endCard').classList.remove('on');
+  clearTimeout(R.chromeTimer); R.chromeHold = false;
   if (R.scrollIO) { R.scrollIO.disconnect(); R.scrollIO = null; }
   clearReaderUrls();
   R.book = null; R.pages = [];
@@ -1870,23 +1880,48 @@ function showEnd() {
   $('#endCard').classList.add('on');
   showChrome(true);
 }
-function showChrome(sticky) {
-  const reader = $('#reader');
-  reader.classList.remove('chrome-off');
+/* 中央タップで出したUI（上下バー・ページ数）は、約3秒操作がなければ
+   自動で消えて、もう1回中央をタップしたときと同じ状態に戻る。
+   設定パネル・モーダル・終了カード表示中と、バー／ページ数を
+   触っている間（chromeHold）は消さない。 */
+const CHROME_HIDE_MS = 3000;
+function chromeAutoHideBlocked() {
+  return !R.book || R.view !== 'single' || !!R.panel || !!modalState ||
+    R.chromeHold || $('#endCard').classList.contains('on');
+}
+function hideChrome() {
   clearTimeout(R.chromeTimer);
-  if (!sticky && !R.panel && R.view === 'single') {
-    R.chromeTimer = setTimeout(() => reader.classList.add('chrome-off'), 3000);
+  $('#reader').classList.add('chrome-off');
+}
+function scheduleChromeHide() {
+  clearTimeout(R.chromeTimer);
+  if (chromeAutoHideBlocked()) {
+    /* パネル等で止まっている間は消さず、終わった頃に再判定する。
+       閉じる側でもタイマーを再開するが、経路を取りこぼしても
+       ここで拾って約3秒後に消えるようにする */
+    if (R.book && R.view === 'single' && !$('#reader').classList.contains('chrome-off')) {
+      R.chromeTimer = setTimeout(scheduleChromeHide, 500);
+    }
+    return;
   }
+  R.chromeTimer = setTimeout(() => {
+    if (chromeAutoHideBlocked()) { scheduleChromeHide(); return; }
+    hideChrome();
+  }, CHROME_HIDE_MS);
+}
+function showChrome(sticky) {
+  $('#reader').classList.remove('chrome-off');
+  clearTimeout(R.chromeTimer);
+  if (!sticky) scheduleChromeHide();
 }
 /* バーが出ているときだけ自動非表示のタイマーを延ばす。
    消えているときはページ送り等で勝手に再表示しない（中央タップでのみ出す） */
 function pokeChrome() {
-  if (!$('#reader').classList.contains('chrome-off')) showChrome();
+  if (!$('#reader').classList.contains('chrome-off')) scheduleChromeHide();
 }
 function toggleChrome() {
-  const reader = $('#reader');
-  if (reader.classList.contains('chrome-off')) showChrome();
-  else { reader.classList.add('chrome-off'); clearTimeout(R.chromeTimer); }
+  if ($('#reader').classList.contains('chrome-off')) showChrome();
+  else hideChrome();
 }
 /* しおり */
 /* UI表示時に画面中央へ出るページ数表示から、好きな位置へ移動 */
@@ -1930,6 +1965,7 @@ async function jumpToPage() {
   }
   const page = await promise;
   if (page) { goTo(page - 1); showChrome(); }
+  else pokeChrome(); // キャンセル時も自動非表示を再開する
 }
 function toggleBookmark() {
   if (!R.book) return;
@@ -1968,8 +2004,8 @@ function closePanel() {
 function closePanelInternal() {
   R.panel = null;
   $('#panel').classList.remove('on');
-  // パネルを閉じたら、バーの自動非表示を再開する
-  if (R.book && R.view === 'single' && $('#reader').classList.contains('on')) showChrome();
+  // パネルを閉じたら、バーの自動非表示を再開する（消えていたら消えたまま）
+  if (R.book && $('#reader').classList.contains('on')) pokeChrome();
 }
 function segHTML(name, options, current) {
   return '<div class="seg" data-setting="' + name + '">' + options.map(o =>
@@ -1997,7 +2033,9 @@ function renderSettingsPanel() {
       (settings.spreadCover ? ' checked' : '') + '>見開きで先頭画像を単独表示</label>' +
     '<h4>キーボード</h4><p class="kbd-list">' +
       '<kbd>←</kbd><kbd>→</kbd> 画像送り　<kbd>Space</kbd> 次へ<br>' +
-      '<kbd>Home</kbd><kbd>End</kbd> 最初／最後　<kbd>Esc</kbd> 戻る</p>';
+      '<kbd>Home</kbd><kbd>End</kbd> 最初／最後　<kbd>Esc</kbd> 戻る</p>' +
+    '<div class="version-line"><span>Image Reader <b>' + APP_VERSION + '</b></span>' +
+      '<button class="btn small" id="checkUpdateBtn">更新を確認</button></div>';
   $$('.seg[data-setting]', body).forEach(seg => {
     seg.addEventListener('click', e => {
       const btn = e.target.closest('button[data-value]');
@@ -2025,6 +2063,7 @@ function renderSettingsPanel() {
     saveSettings();
     if (settings.mode === 'spread') renderPage(false);
   };
+  $('#checkUpdateBtn').onclick = () => checkForUpdate(true);
 }
 function setZoom(z) {
   if (settings.mode === 'scroll' || settings.fit !== 'screen') {
@@ -2048,6 +2087,7 @@ function initGestures() {
   const pointers = new Map();
   let startX = 0, startY = 0, startTx = 0, startTy = 0, moved = 0;
   let pinchDist = 0, pinchZoom = 1;
+  let samples = []; // フリック判定用: 直近の移動履歴 {x, y, t}
 
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('#endCard')) return;
@@ -2055,7 +2095,9 @@ function initGestures() {
     if (pointers.size === 1) {
       startX = e.clientX; startY = e.clientY;
       startTx = R.tx; startTy = R.ty; moved = 0;
+      samples = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
     } else if (pointers.size === 2) {
+      samples = [];
       const [a, b] = Array.from(pointers.values());
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       pinchZoom = R.zoom;
@@ -2074,6 +2116,8 @@ function initGestures() {
     if (pointers.size === 1) {
       const dx = e.clientX - startX, dy = e.clientY - startY;
       moved = Math.max(moved, Math.hypot(dx, dy));
+      samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+      while (samples.length > 1 && e.timeStamp - samples[0].t > 120) samples.shift();
       if (R.zoom > 1) {
         R.tx = startTx + dx; R.ty = startTy + dy;
         applyZoom();
@@ -2090,6 +2134,7 @@ function initGestures() {
         startX = p.x; startY = p.y;
         startTx = R.tx; startTy = R.ty;
         moved = 999; // タップ扱いにしない
+        samples = [];
       }
       return;
     }
@@ -2105,7 +2150,20 @@ function initGestures() {
       }
       return;
     }
-    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4 && settings.mode !== 'scroll') {
+    /* スワイプ判定は緩めに: 横に28px動けばめくれる。短くても速い
+       フリック（直近120msの速度が0.35px/ms以上）なら14pxから判定する。
+       縦の動きと誤判定しないよう、横が縦より十分大きいときだけ通す */
+    const adx = Math.abs(dx), ady = Math.abs(dy);
+    let vx = 0, vy = 0;
+    const recent = samples.filter(s => e.timeStamp - s.t <= 120);
+    if (recent.length) {
+      const a = recent[0], rdt = Math.max(1, e.timeStamp - a.t);
+      vx = (e.clientX - a.x) / rdt;
+      vy = (e.clientY - a.y) / rdt;
+    }
+    const flick = adx >= 14 && Math.abs(vx) >= 0.35 &&
+      Math.abs(vx) > Math.abs(vy) * 1.2 && vx * dx > 0;
+    if (settings.mode !== 'scroll' && ((adx > 28 && adx > ady * 1.2) || flick)) {
       // 右から左: 右スワイプで次へ / 左から右: 左スワイプで次へ
       const swipeNext = settings.dir === 'rtl' ? dx > 0 : dx < 0;
       if (swipeNext) nextPage(); else prevPage();
@@ -2133,9 +2191,8 @@ function initGestures() {
       setZoom(R.zoom * (e.deltaY < 0 ? 1.12 : 0.9));
     }
   }, { passive: false });
-  // マウス移動では再表示しない（中央クリックでのみ出す）。
-  // バーが出ている間だけ自動非表示を先延ばしする
-  stage.addEventListener('mousemove', () => { if (!R.panel) pokeChrome(); });
+  // マウス移動では再表示も先延ばしもしない（中央クリックでのみ出し、
+  // 約3秒操作がなければ自動で消える）
 }
 
 /* ---------------- キーボード ---------------- */
@@ -2163,6 +2220,7 @@ function initKeyboard() {
         // 戻るボタンと同じ: パネル→1枚表示→グリッドの順に1階層ずつ
         if ($('#endCard').classList.contains('on') && !R.panel) {
           $('#endCard').classList.remove('on');
+          pokeChrome();
         } else goBack();
         break;
     }
@@ -2176,9 +2234,48 @@ function toggleFullscreen() {
   } else toast('このブラウザは全画面表示に対応していません');
 }
 
-/* ---------------- PWA（Service Worker / インストール） ---------------- */
+/* ---------------- PWA（Service Worker / インストール） ----------------
+   ホーム画面に追加したアプリが古いキャッシュのまま動かないよう、
+   ・登録時に updateViaCache:'none' で sw.js 自体をHTTPキャッシュ経由にしない
+   ・起動時／画面復帰時／オンライン復帰時に registration.update() で確認する
+   ・新しいSWが有効になったら（controllerchange）一度だけ自動リロードする
+   sw.js 側は install で skipWaiting、activate で旧キャッシュ削除＋clients.claim。 */
 let deferredInstall = null;
+let swRegistration = null;
+let swReloading = false;
+function reloadForUpdate() {
+  if (swReloading) return;
+  swReloading = true;
+  location.reload();
+}
+async function checkForUpdate(manual) {
+  if (!('serviceWorker' in navigator)) {
+    if (manual) toast('この環境では更新確認ができません');
+    return;
+  }
+  try {
+    const reg = swRegistration || await navigator.serviceWorker.getRegistration();
+    if (!reg) {
+      if (manual) toast('この環境では更新確認ができません');
+      return;
+    }
+    await reg.update();
+    if (reg.waiting) {
+      // 待機中の新SWがあれば、タップで即時有効化→controllerchangeで自動リロード
+      toast('新しいバージョンがあります。タップで更新', '更新', () => {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        setTimeout(reloadForUpdate, 1200);
+      });
+    } else if (manual && !reg.installing) {
+      toast('最新バージョン（' + APP_VERSION + '）です');
+    }
+  } catch (e) {
+    if (manual) toast('更新を確認できませんでした。通信状態を確認してください');
+  }
+}
 function initPWA() {
+  const verEl = $('#appVersion');
+  if (verEl) verEl.textContent = APP_VERSION;
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     deferredInstall = e;
@@ -2198,19 +2295,40 @@ function initPWA() {
   });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) &&
       location.pathname.indexOf('/spaces/') < 0) {
+    // 既にSWに制御されている状態で制御が切り替わったら＝新バージョンが
+    // 有効になったので、一度だけ自動リロードして新しい本体で開き直す。
+    // 初回登録時（controllerが無い状態からの切り替わり）はリロードしない。
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) reloadForUpdate();
+    });
     // sw.js がある環境（GitHub Pages等）でのみ登録する
-    fetch('sw.js', { method: 'HEAD' }).then(r => {
+    fetch('sw.js', { method: 'HEAD', cache: 'no-store' }).then(r => {
       if (!r.ok) return;
-      return navigator.serviceWorker.register('sw.js').then(reg => {
+      return navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        swRegistration = reg;
         reg.addEventListener('updatefound', () => {
           const worker = reg.installing;
           if (!worker) return;
           worker.addEventListener('statechange', () => {
             if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-              toast('新しいバージョンがあります', '再読み込み', () => location.reload());
+              // skipWaiting で有効化され controllerchange が来れば自動リロード。
+              // 万一待機状態で止まった場合に備え、タップでも更新できる表示も出す
+              toast('新しいバージョンがあります。タップで更新', '更新', () => {
+                if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                setTimeout(reloadForUpdate, 800);
+              });
             }
           });
         });
+        // 起動時に必ず更新確認する（ブラウザ任せだと最大24時間遅れる）
+        checkForUpdate(false);
+        // ホーム画面アプリはバックグラウンドから復帰しても再読み込みされない
+        // ことがあるため、画面に戻ったときにも確認する
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkForUpdate(false);
+        });
+        window.addEventListener('online', () => checkForUpdate(false));
       });
     }).catch(() => { /* オフラインキャッシュなしでもアルバムは使える */ });
   }
@@ -2317,11 +2435,19 @@ function init() {
   $('#pagePill').onclick = jumpToPage;
   $('#panelClose').onclick = closePanel;
   $('#pageSlider').addEventListener('input', e => { goTo(Number(e.target.value)); pokeChrome(); });
-  // バーを操作している間は自動で消えないようにする
-  $$('.r-bar').forEach(bar => bar.addEventListener('pointerdown', pokeChrome));
+  // バーやページ数を触っている間は自動で消えないようにし、
+  // 指を離したらそこから約3秒で消えるようにする
+  const holdChrome = () => { R.chromeHold = true; pokeChrome(); };
+  $$('.r-bar').forEach(bar => bar.addEventListener('pointerdown', holdChrome));
+  $('#pagePill').addEventListener('pointerdown', holdChrome);
+  const releaseChrome = () => {
+    if (R.chromeHold) { R.chromeHold = false; pokeChrome(); }
+  };
+  window.addEventListener('pointerup', releaseChrome);
+  window.addEventListener('pointercancel', releaseChrome);
   $('#endShelf').onclick = closeReader;
-  $('#endRestart').onclick = () => { $('#endCard').classList.remove('on'); goTo(0); };
-  $('#endStay').onclick = () => $('#endCard').classList.remove('on');
+  $('#endRestart').onclick = () => { $('#endCard').classList.remove('on'); goTo(0); showChrome(); };
+  $('#endStay').onclick = () => { $('#endCard').classList.remove('on'); showChrome(); };
 
   initNav();
   initGestures();
