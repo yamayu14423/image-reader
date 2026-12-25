@@ -354,7 +354,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
     <ul>
       <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。サブフォルダーの画像もそのまま含まれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
-      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。中央タップでバーの表示／非表示。表示モードや背景色などは≡の表示設定から。画像番号をタップすると好きな位置へ移動できます。</li>
+      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。中央タップでバーの表示／非表示。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。表示モードや背景色などは≡の表示設定から。画像番号をタップすると好きな位置へ移動できます。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
       <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
       <li><b>ホーム画面に追加</b>：Android（Chrome）は「アプリをインストール」、iPhone（Safari）は共有ボタンから「ホーム画面に追加」。</li>
       <li><b>GitHub Pages</b>：同梱ファイルをリポジトリにpushし、<code>Settings → Pages</code> の Source を <code>GitHub Actions</code> に。詳しくは同梱のREADMEへ。</li>
@@ -579,9 +579,130 @@ async function loadSettings() {
 }
 function saveSettings() { dbPut('meta', { key: 'settings', value: { ...settings } }).catch(() => {}); }
 
+/* ---------------- 画面遷移履歴（Androidの戻るボタン） ----------------
+   階層は アルバム一覧(shelf) → グリッド(grid) → 1枚表示(single)。
+   表示設定パネル(panel)とモーダル(modal)は現在の画面の上に積む。
+   画面が進むたびに pushState し、戻るボタン（ジェスチャー含む）の
+   popstate で1つ前の階層へ戻る。一覧で戻るを押したときだけ、
+   通常どおりアプリが閉じる（履歴が無いのでそのまま抜ける）。 */
+let navSeq = 0;
+let navStack = [{ seq: 0, level: 'shelf' }];
+let navIndex = 0;
+let navCurrent = navStack[0];
+let navHistoryOk = true;
+let navApplyToken = 0;
+function pushNav(entry) {
+  entry = { ...entry, seq: ++navSeq };
+  navStack = navStack.slice(0, navIndex + 1);
+  navStack.push(entry);
+  navIndex++;
+  navCurrent = entry;
+  try { history.pushState({ ir: 1, ...entry }, ''); }
+  catch (e) { navHistoryOk = false; }
+  return entry;
+}
+function replaceNav(patch) {
+  Object.assign(navCurrent, patch);
+  try { history.replaceState({ ir: 1, ...navCurrent }, ''); }
+  catch (e) { navHistoryOk = false; }
+}
+/* 1つ前の階層へ。画面内の戻るボタン・Escもこれに統一する */
+function goBack() {
+  if (navIndex <= 0) return false;
+  if (navHistoryOk) {
+    history.back(); // popstate で applyNav が呼ばれる
+  } else {
+    const prev = navCurrent;
+    navIndex--;
+    navCurrent = navStack[navIndex];
+    applyNav(navCurrent, prev);
+  }
+  return true;
+}
+/* アルバム一覧まで一気に戻る（最後の画像カードから等） */
+function goShelf() {
+  if (navIndex <= 0) { closeReaderInternal(); return; }
+  if (navHistoryOk) {
+    history.go(-navIndex);
+  } else {
+    const prev = navCurrent;
+    navIndex = 0;
+    navCurrent = navStack[0];
+    applyNav(navCurrent, prev);
+  }
+}
+async function applyNav(target, prev) {
+  const token = ++navApplyToken;
+  // 積まれていたパネル／モーダル／終了カードは、まずそれを閉じる
+  if (target.level !== 'panel' && R.panel) closePanelInternal();
+  if (target.level !== 'modal' && modalState) closeModal(null, true);
+  const endCard = $('#endCard');
+  if (endCard) endCard.classList.remove('on');
+  if (target.level === 'shelf') {
+    if (R.book) closeReaderInternal();
+    return;
+  }
+  if (target.level === 'modal') return; // 進む操作でモーダル自体は復元しない
+  const base = target.level === 'panel' ? (target.base || 'grid') : target.level;
+  if (!R.book || (target.bookId && R.book.id !== target.bookId)) {
+    if (!target.bookId) return;
+    const ok = await openBookInternal(target.bookId, target.pageIdx, base, target.pos);
+    if (!ok || token !== navApplyToken) return;
+  } else if (base === 'grid') {
+    if (R.view !== 'grid') showGridInternal();
+  } else if (base === 'single') {
+    if (R.view !== 'single') openImageInternal(target.pos != null ? target.pos : R.cur);
+    // パネル／モーダルから戻った場合は、現在の画像位置を維持する
+  }
+  if (target.level === 'panel' && R.book) openPanelInternal();
+}
+function initNav() {
+  try { history.replaceState({ ir: 1, ...navCurrent }, ''); }
+  catch (e) { navHistoryOk = false; }
+  window.addEventListener('popstate', e => {
+    const st = e.state;
+    const prev = navCurrent;
+    if (!st || !st.ir || st.level === 'shelf') {
+      navIndex = 0;
+      navCurrent = navStack[0];
+    } else {
+      const idx = navStack.findIndex(en => en.seq === st.seq);
+      if (idx >= 0) {
+        navIndex = idx;
+        navCurrent = navStack[idx];
+      } else {
+        // 再読み込み後など未知の履歴: その状態を現在として扱う
+        navCurrent = { ...st };
+        delete navCurrent.ir;
+        navStack = [navStack[0], navCurrent];
+        navIndex = 1;
+      }
+    }
+    applyNav(navCurrent, prev);
+  });
+}
+
 /* ---------------- modal ---------------- */
+let modalState = null;
+function closeModal(value, viaPop) {
+  if (!modalState) return;
+  const st = modalState;
+  modalState = null;
+  $('#modalScrim').classList.remove('on');
+  st.resolve(value);
+  // ボタン等で閉じた場合は、積んだ履歴も1つ戻して階層をそろえる
+  if (!viaPop && navCurrent.level === 'modal') goBack();
+}
 function showModal({ title, build, text, buttons }) {
   return new Promise(resolve => {
+    modalState = { resolve };
+    // 戻るボタンでアプリが閉じず、まずモーダルが閉じるよう履歴に積む
+    pushNav({
+      level: 'modal',
+      base: navCurrent.level === 'modal' ? navCurrent.base : navCurrent.level,
+      bookId: R.book ? R.book.id : null,
+      pos: R.cur
+    });
     const scrim = $('#modalScrim');
     $('#modalTitle').textContent = title;
     // text は必ず textContent で入れる（フォルダー名等に記号が含まれても実行されない）
@@ -603,15 +724,14 @@ function showModal({ title, build, text, buttons }) {
       btn.onclick = () => {
         let v = b.value;
         if (b.onClick) { v = b.onClick($('#modalBody')); if (v === false) return; }
-        scrim.classList.remove('on');
-        resolve(v);
+        closeModal(v);
       };
       acts.appendChild(btn);
     });
     scrim.classList.add('on');
     const input = $('#modalBody input[type=text]');
     if (input) { input.focus(); input.select(); }
-    scrim.onclick = e => { if (e.target === scrim) { scrim.classList.remove('on'); resolve(null); } };
+    scrim.onclick = e => { if (e.target === scrim) closeModal(null); };
   });
 }
 const askModal = (title, text, okLabel) => showModal({
@@ -1365,7 +1485,8 @@ function renderGrid(scrollToCurrent) {
     if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
   }
 }
-function showGrid() {
+function showGridInternal() {
+  saveProgressNow();
   R.view = 'grid';
   $('#reader').classList.add('view-grid');
   $('#endCard').classList.remove('on');
@@ -1373,7 +1494,7 @@ function showGrid() {
   updateReaderChrome();
   showChrome(true);
 }
-function openImage(pos) {
+function openImageInternal(pos) {
   R.cur = Math.min(Math.max(0, pos), R.pages.length - 1);
   R.view = 'single';
   $('#reader').classList.remove('view-grid');
@@ -1382,16 +1503,35 @@ function openImage(pos) {
   showChrome();
   $('#stage').focus({ preventScroll: true });
 }
-async function openBook(bookId, startPage) {
+/* グリッド → 1枚表示。履歴に1階層積むので、戻るボタンでグリッドへ戻る */
+function openImage(pos) {
+  if (!R.book || !R.pages.length) return;
+  pos = Math.min(Math.max(0, pos), R.pages.length - 1);
+  const entry = {
+    level: 'single', bookId: R.book.id, pos,
+    pageIdx: R.pages[pos] ? R.pages[pos].idx : pos
+  };
+  if (navCurrent.level === 'panel') {
+    // パネルを開いたまま画像を選んだら、パネルの階層を1枚表示に置き換える
+    closePanelInternal();
+    replaceNav(entry);
+  } else if (navCurrent.level !== 'single') {
+    pushNav(entry);
+  } else {
+    replaceNav(entry);
+  }
+  openImageInternal(pos);
+}
+async function openBookInternal(bookId, startPage, view, pos) {
   const book = books.find(b => b.id === bookId) || await dbGet('books', bookId);
-  if (!book) return;
+  if (!book) return false;
   importState.startedAt = Date.now();
   showImport('読み込み中…「' + book.title + '」', 0.3, (book.pageCount || 0) + '枚を開いています…');
   await nextFrame(); // ロード表示を先に描かせる
   try {
     R.pages = await dbPagesOf(bookId);
   } finally { hideImport(); }
-  if (!R.pages.length) { toast('画像が見つかりませんでした'); return; }
+  if (!R.pages.length) { toast('画像が見つかりませんでした'); return false; }
   R.book = book;
   clearReaderUrls();
   book.lastReadAt = Date.now();
@@ -1402,13 +1542,35 @@ async function openBook(bookId, startPage) {
   $('#rTitle').textContent = book.title;
   applyReaderSettings();
   applyImageSort(startPage != null ? startPage : (book.progressPage || 0));
-  showGrid();
+  if (view === 'single') {
+    openImageInternal(pos != null ? pos : R.cur);
+  } else {
+    showGridInternal();
+  }
+  return true;
 }
-function closeReader() {
+/* アルバム一覧 → グリッド。先に履歴へ積むので、読み込み中でも戻れる */
+async function openBook(bookId, startPage) {
+  const known = books.find(b => b.id === bookId);
+  const entry = pushNav({
+    level: 'grid', bookId,
+    pageIdx: startPage != null ? startPage : (known ? known.progressPage || 0 : 0),
+    pos: null
+  });
+  const ok = await openBookInternal(bookId, startPage, 'grid', null);
+  if (!ok) {
+    if (navCurrent === entry) goBack();
+  } else if (navCurrent !== entry && navCurrent.level === 'shelf') {
+    closeReaderInternal(); // 読み込み中に戻るボタンを押していた場合
+  }
+}
+/* アルバム一覧へ戻る（履歴も一覧まで戻す） */
+function closeReader() { goShelf(); }
+function closeReaderInternal() {
   saveProgressNow();
   $('#reader').classList.remove('on', 'view-grid');
   document.body.style.overflow = '';
-  closePanel();
+  closePanelInternal();
   $('#endCard').classList.remove('on');
   if (R.scrollIO) { R.scrollIO.disconnect(); R.scrollIO = null; }
   clearReaderUrls();
@@ -1566,6 +1728,14 @@ function updateReaderChrome() {
   $('#pageLabel').textContent = label;
   $('#pagePill').textContent = label;
   $('#rBookmark').classList.toggle('active', (R.book.bookmarks || []).includes(R.pages[R.cur].idx));
+  // 画像を送っても階層は増やさず、現在の履歴に位置だけ記録する
+  // （戻る→進むで同じ画像に戻れるように）
+  if (navCurrent.level === 'grid' || navCurrent.level === 'single') {
+    replaceNav({
+      bookId: R.book.id, pos: R.cur,
+      pageIdx: R.pages[R.cur] ? R.pages[R.cur].idx : 0
+    });
+  }
 }
 function goTo(idx, opts) {
   idx = Math.min(Math.max(0, idx), R.pages.length - 1);
@@ -1680,7 +1850,18 @@ function toggleBookmark() {
 }
 
 /* ---------------- パネル（表示設定のみ） ---------------- */
+/* 設定パネルは現在の画面の上に履歴として積む。
+   戻るボタンを押すと、まずパネルだけが閉じる */
 function openPanel() {
+  if (R.panel) return;
+  pushNav({
+    level: 'panel', base: R.view,
+    bookId: R.book ? R.book.id : null, pos: R.cur,
+    pageIdx: R.pages[R.cur] ? R.pages[R.cur].idx : 0
+  });
+  openPanelInternal();
+}
+function openPanelInternal() {
   R.panel = 'settings';
   $('#panel').classList.add('on');
   showChrome(true);
@@ -1688,6 +1869,10 @@ function openPanel() {
   renderSettingsPanel();
 }
 function closePanel() {
+  if (navCurrent.level === 'panel') goBack();
+  else closePanelInternal();
+}
+function closePanelInternal() {
   R.panel = null;
   $('#panel').classList.remove('on');
 }
@@ -1715,14 +1900,9 @@ function renderSettingsPanel() {
       segHTML('dir', [['ltr', '左から右'], ['rtl', '右から左']], settings.dir) + '</div>' +
     '<label class="switch-row"><input type="checkbox" id="setSpreadCover"' +
       (settings.spreadCover ? ' checked' : '') + '>見開きで先頭画像を単独表示</label>' +
-    '<div class="set-row" style="margin-top:14px"><div class="lab">ズーム（1枚／見開き・画面合わせ時）</div>' +
-      '<div style="display:flex;gap:8px"><button class="btn small" id="zoomOut">− 縮小</button>' +
-      '<button class="btn small" id="zoomReset">等倍</button>' +
-      '<button class="btn small" id="zoomIn">＋ 拡大</button></div></div>' +
     '<h4>キーボード</h4><p class="kbd-list">' +
       '<kbd>←</kbd><kbd>→</kbd> 画像送り　<kbd>Space</kbd> 次へ<br>' +
-      '<kbd>Home</kbd><kbd>End</kbd> 最初／最後<br>' +
-      '<kbd>+</kbd><kbd>-</kbd><kbd>0</kbd> ズーム　<kbd>Esc</kbd> 閉じる</p>';
+      '<kbd>Home</kbd><kbd>End</kbd> 最初／最後　<kbd>Esc</kbd> 戻る</p>';
   $$('.seg[data-setting]', body).forEach(seg => {
     seg.addEventListener('click', e => {
       const btn = e.target.closest('button[data-value]');
@@ -1750,9 +1930,6 @@ function renderSettingsPanel() {
     saveSettings();
     if (settings.mode === 'spread') renderPage(false);
   };
-  $('#zoomIn').onclick = () => setZoom(R.zoom * 1.35);
-  $('#zoomOut').onclick = () => setZoom(R.zoom / 1.35);
-  $('#zoomReset').onclick = () => setZoom(1);
 }
 function setZoom(z) {
   if (settings.mode === 'scroll' || settings.fit !== 'screen') {
@@ -1768,12 +1945,14 @@ function applyZoom() {
     'translate(' + R.tx + 'px,' + R.ty + 'px) scale(' + R.zoom + ')';
 }
 
-/* ---------------- ジェスチャ（タップ / スワイプ / ピンチ / パン） ---------------- */
+/* ---------------- ジェスチャ（タップ / スワイプ / ピンチ / パン） ----------------
+   拡大縮小はピンチイン／ピンチアウトのみ（PCはCtrl+ホイールも可）。
+   ダブルタップでは拡大しない（誤作動防止のため無効化）。 */
 function initGestures() {
   const stage = $('#stage');
   const pointers = new Map();
   let startX = 0, startY = 0, startTx = 0, startTy = 0, moved = 0;
-  let pinchDist = 0, pinchZoom = 1, lastTapAt = 0;
+  let pinchDist = 0, pinchZoom = 1;
 
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('#endCard')) return;
@@ -1809,15 +1988,25 @@ function initGestures() {
   const finish = e => {
     const wasPinch = pointers.size >= 2;
     pointers.delete(e.pointerId);
-    if (wasPinch || settings.mode === 'scroll' && moved > 12) return;
+    if (wasPinch) {
+      // ピンチ後に残った指でそのままドラッグ移動できるよう基準を取り直す
+      if (pointers.size === 1) {
+        const p = Array.from(pointers.values())[0];
+        startX = p.x; startY = p.y;
+        startTx = R.tx; startTy = R.ty;
+        moved = 999; // タップ扱いにしない
+      }
+      return;
+    }
+    if (settings.mode === 'scroll' && moved > 12) return;
     if (!R.book || e.target.closest('#endCard')) return;
     const dx = e.clientX - startX, dy = e.clientY - startY;
     if (R.zoom > 1) {
-      // ズーム中はダブルタップで等倍に戻す
-      if (moved < 12) {
-        const now = Date.now();
-        if (now - lastTapAt < 320) { setZoom(1); lastTapAt = 0; return; }
-        lastTapAt = now;
+      // 拡大中はドラッグ移動のみ。中央タップでバーの表示／非表示だけ行う
+      if (moved < 12 && e.type === 'pointerup') {
+        const rect = stage.getBoundingClientRect();
+        const rel = (e.clientX - rect.left) / rect.width;
+        if (rel > 0.32 && rel < 0.68) toggleChrome();
       }
       return;
     }
@@ -1832,13 +2021,7 @@ function initGestures() {
       const rect = stage.getBoundingClientRect();
       const rel = (e.clientX - rect.left) / rect.width;
       if (settings.mode === 'scroll') { toggleChrome(); return; }
-      const now = Date.now();
-      if (rel > 0.32 && rel < 0.68) {
-        if (now - lastTapAt < 320) { setZoom(R.zoom > 1 ? 1 : 2.2); lastTapAt = 0; return; }
-        lastTapAt = now;
-        setTimeout(() => { if (Date.now() - lastTapAt >= 320) toggleChrome(); }, 330);
-        return;
-      }
+      if (rel > 0.32 && rel < 0.68) { toggleChrome(); return; }
       // 右から左: 左タップで次へ / 左から右: 右タップで次へ
       const tapNext = settings.dir === 'rtl' ? rel <= 0.32 : rel >= 0.68;
       if (tapNext) nextPage(); else prevPage();
@@ -1847,11 +2030,8 @@ function initGestures() {
   };
   stage.addEventListener('pointerup', finish);
   stage.addEventListener('pointercancel', e => pointers.delete(e.pointerId));
-  stage.addEventListener('dblclick', e => {
-    if (settings.mode === 'scroll') return;
-    e.preventDefault();
-    setZoom(R.zoom > 1 ? 1 : 2.2);
-  });
+  // ダブルタップ／ダブルクリックでの拡大はしない
+  stage.addEventListener('dblclick', e => e.preventDefault());
   stage.addEventListener('wheel', e => {
     if (e.ctrlKey && settings.mode !== 'scroll' && settings.fit === 'screen') {
       e.preventDefault();
@@ -1866,9 +2046,10 @@ function initGestures() {
 /* ---------------- キーボード ---------------- */
 function initKeyboard() {
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modalState) { closeModal(null); return; }
     if (!R.book) return;
     if (R.view === 'grid') {
-      if (e.key === 'Escape') { if (R.panel) closePanel(); else closeReader(); }
+      if (e.key === 'Escape') goBack(); // パネルが開いていればまずパネルを閉じる
       else if (e.key === 'Enter' && !e.target.closest('button,input,select')) openImage(R.cur);
       return;
     }
@@ -1883,13 +2064,11 @@ function initKeyboard() {
       case 'End': e.preventDefault(); goTo(R.pages.length - 1); break;
       case 'b': case 'B': toggleBookmark(); break;
       case 'f': case 'F': toggleFullscreen(); break;
-      case '+': case '=': setZoom(R.zoom * 1.3); break;
-      case '-': setZoom(R.zoom / 1.3); break;
-      case '0': setZoom(1); break;
       case 'Escape':
-        if (R.panel) closePanel();
-        else if ($('#endCard').classList.contains('on')) $('#endCard').classList.remove('on');
-        else showGrid();
+        // 戻るボタンと同じ: パネル→1枚表示→グリッドの順に1階層ずつ
+        if ($('#endCard').classList.contains('on') && !R.panel) {
+          $('#endCard').classList.remove('on');
+        } else goBack();
         break;
     }
   });
@@ -2029,8 +2208,9 @@ function init() {
     if (e.dataTransfer) importDrop(e.dataTransfer);
   });
 
-  $('#rBack').onclick = () => { if (R.view === 'single') showGrid(); else closeReader(); };
-  $('#rGrid').onclick = () => { if (R.view === 'grid') openImage(R.cur); else showGrid(); };
+  // 画面内の戻るボタンも、Androidの戻るボタンと同じく1階層ずつ戻る
+  $('#rBack').onclick = () => { if (!goBack()) closeReaderInternal(); };
+  $('#rGrid').onclick = () => { if (R.view === 'grid') openImage(R.cur); else goBack(); };
   $('#gridSort').addEventListener('click', e => {
     const btn = e.target.closest('button[data-sort]');
     if (btn) setImageSort(btn.dataset.sort);
@@ -2046,6 +2226,7 @@ function init() {
   $('#endRestart').onclick = () => { $('#endCard').classList.remove('on'); goTo(0); };
   $('#endStay').onclick = () => $('#endCard').classList.remove('on');
 
+  initNav();
   initGestures();
   initKeyboard();
   initPWA();
