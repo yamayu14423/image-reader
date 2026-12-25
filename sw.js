@@ -2,7 +2,7 @@
    アプリ本体（HTML / manifest / アイコン）をキャッシュしてオフライン起動可能にする。
    画像データ自体はIndexedDB側に保存されるので、ここでは扱わない。
    本体を更新したら CACHE_NAME のバージョンを上げること。 */
-const CACHE_NAME = 'image-reader-v8';
+const CACHE_NAME = 'image-reader-v9';
 const APP_SHELL = [
   './',
   './index.html',

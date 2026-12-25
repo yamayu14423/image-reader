@@ -160,8 +160,12 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 #toast button{margin-left:12px;background:var(--accent2);color:var(--accent-ink);border:0;border-radius:8px;
   min-height:34px;padding:4px 13px;font-weight:700;pointer-events:auto}
 
-/* ---------- reader ---------- */
-#reader{position:fixed;inset:0;z-index:80;background:#010409;color:#e6edf3;display:none;flex-direction:column}
+/* ---------- reader ----------
+   1枚表示は全画面（100dvh）。上下バーはレイアウトに入れず画像の上に
+   重なるオーバーレイにして、表示中も画像が縮まないようにする。
+   中央タップでバーの表示／非表示を切り替える（chrome-off）。
+   グリッド表示では従来どおり上バーが通常配置になる。 */
+#reader{position:fixed;inset:0;height:100dvh;z-index:80;background:#010409;color:#e6edf3;display:none;flex-direction:column}
 #reader.on{display:flex}
 #reader.bg-white{background:#ffffff;color:#1f2328}
 #reader.bg-gray{background:#21262d}
@@ -171,6 +175,20 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 #reader.bg-white .r-bar{background:color-mix(in srgb,#ffffff 86%,transparent)}
 .r-top{padding-top:calc(8px + env(safe-area-inset-top,0px))}
 .r-bottom{padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+/* 1枚表示: バーを画像の上に重ね、半透明グラデーションで邪魔を最小限に */
+#reader:not(.view-grid) .r-bar{position:absolute;left:0;right:0;backdrop-filter:none;
+  text-shadow:0 1px 6px rgba(1,4,9,.85)}
+#reader:not(.view-grid) .r-top{top:0;padding-bottom:26px;
+  background:linear-gradient(to bottom,rgba(1,4,9,.72),rgba(1,4,9,.38) 55%,transparent)}
+#reader:not(.view-grid) .r-bottom{bottom:0;padding-top:26px;
+  background:linear-gradient(to top,rgba(1,4,9,.72),rgba(1,4,9,.38) 55%,transparent)}
+#reader.bg-white:not(.view-grid) .r-bar{text-shadow:0 1px 6px rgba(255,255,255,.9)}
+#reader.bg-white:not(.view-grid) .r-top{
+  background:linear-gradient(to bottom,rgba(255,255,255,.82),rgba(255,255,255,.45) 55%,transparent)}
+#reader.bg-white:not(.view-grid) .r-bottom{
+  background:linear-gradient(to top,rgba(255,255,255,.82),rgba(255,255,255,.45) 55%,transparent)}
+#reader:not(.view-grid) .r-btn svg.ic{filter:drop-shadow(0 1px 4px rgba(1,4,9,.8))}
+#reader.bg-white:not(.view-grid) .r-btn svg.ic{filter:drop-shadow(0 1px 4px rgba(255,255,255,.9))}
 #reader.chrome-off .r-bar{opacity:0;pointer-events:none}
 #reader.chrome-off .r-top{transform:translateY(-100%)}
 #reader.chrome-off .r-bottom{transform:translateY(100%)}
@@ -182,9 +200,11 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 .r-title{min-width:0;flex:1;padding:0 6px}
 .r-title b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r-title span{display:block;font-size:12px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#stage{flex:1;position:relative;overflow:hidden;touch-action:none;outline:none}
-#stage.scrollable{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch}
-#stage.fitwidth{overflow:auto;touch-action:pan-x pan-y}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;outline:none}
+#stage.scrollable{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  scroll-padding-top:calc(64px + env(safe-area-inset-top,0px))}
+#stage.fitwidth{overflow:auto;touch-action:pan-x pan-y;
+  scroll-padding-top:calc(64px + env(safe-area-inset-top,0px))}
 #pageWrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:0;will-change:transform}
 #stage.scrollable #pageWrap,#stage.fitwidth #pageWrap{position:static;display:block;transform:none!important}
 #pageWrap img.page{display:block;user-select:none;-webkit-user-drag:none;background:#161b22}
@@ -354,7 +374,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
     <ul>
       <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。サブフォルダーの画像もそのまま含まれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
-      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。中央タップでバーの表示／非表示。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。表示モードや背景色などは≡の表示設定から。画像番号をタップすると好きな位置へ移動できます。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
+      <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると全画面の1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。上下のバーは画像の上に重なって表示され、画面中央をタップすると表示／非表示を切り替えられます（しばらく操作しないと自動で消えます）。表示モードや背景色などは≡の表示設定から。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。画像番号をタップすると好きな位置へ移動できます。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
       <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
       <li><b>ホーム画面に追加</b>：Android（Chrome）は「アプリをインストール」、iPhone（Safari）は共有ボタンから「ホーム画面に追加」。</li>
       <li><b>GitHub Pages</b>：同梱ファイルをリポジトリにpushし、<code>Settings → Pages</code> の Source を <code>GitHub Actions</code> に。詳しくは同梱のREADMEへ。</li>
@@ -1786,9 +1806,14 @@ function showChrome(sticky) {
   const reader = $('#reader');
   reader.classList.remove('chrome-off');
   clearTimeout(R.chromeTimer);
-  if (!sticky && !R.panel) {
+  if (!sticky && !R.panel && R.view === 'single') {
     R.chromeTimer = setTimeout(() => reader.classList.add('chrome-off'), 3000);
   }
+}
+/* バーが出ているときだけ自動非表示のタイマーを延ばす。
+   消えているときはページ送り等で勝手に再表示しない（中央タップでのみ出す） */
+function pokeChrome() {
+  if (!$('#reader').classList.contains('chrome-off')) showChrome();
 }
 function toggleChrome() {
   const reader = $('#reader');
@@ -1875,6 +1900,8 @@ function closePanel() {
 function closePanelInternal() {
   R.panel = null;
   $('#panel').classList.remove('on');
+  // パネルを閉じたら、バーの自動非表示を再開する
+  if (R.book && R.view === 'single' && $('#reader').classList.contains('on')) showChrome();
 }
 function segHTML(name, options, current) {
   return '<div class="seg" data-setting="' + name + '">' + options.map(o =>
@@ -2014,7 +2041,7 @@ function initGestures() {
       // 右から左: 右スワイプで次へ / 左から右: 左スワイプで次へ
       const swipeNext = settings.dir === 'rtl' ? dx > 0 : dx < 0;
       if (swipeNext) nextPage(); else prevPage();
-      showChrome();
+      pokeChrome();
       return;
     }
     if (moved < 12 && e.type === 'pointerup') {
@@ -2025,7 +2052,7 @@ function initGestures() {
       // 右から左: 左タップで次へ / 左から右: 右タップで次へ
       const tapNext = settings.dir === 'rtl' ? rel <= 0.32 : rel >= 0.68;
       if (tapNext) nextPage(); else prevPage();
-      showChrome();
+      pokeChrome();
     }
   };
   stage.addEventListener('pointerup', finish);
@@ -2038,9 +2065,9 @@ function initGestures() {
       setZoom(R.zoom * (e.deltaY < 0 ? 1.12 : 0.9));
     }
   }, { passive: false });
-  stage.addEventListener('mousemove', () => {
-    if (!R.panel) showChrome();
-  });
+  // マウス移動では再表示しない（中央クリックでのみ出す）。
+  // バーが出ている間だけ自動非表示を先延ばしする
+  stage.addEventListener('mousemove', () => { if (!R.panel) pokeChrome(); });
 }
 
 /* ---------------- キーボード ---------------- */
@@ -2056,10 +2083,10 @@ function initKeyboard() {
     if (e.target.matches('input, textarea, select') && e.target.id !== 'pageSlider') return;
     const rtl = settings.dir === 'rtl';
     switch (e.key) {
-      case 'ArrowLeft': e.preventDefault(); rtl ? nextPage() : prevPage(); showChrome(); break;
-      case 'ArrowRight': e.preventDefault(); rtl ? prevPage() : nextPage(); showChrome(); break;
-      case ' ': case 'PageDown': e.preventDefault(); nextPage(); showChrome(); break;
-      case 'PageUp': e.preventDefault(); prevPage(); showChrome(); break;
+      case 'ArrowLeft': e.preventDefault(); rtl ? nextPage() : prevPage(); pokeChrome(); break;
+      case 'ArrowRight': e.preventDefault(); rtl ? prevPage() : nextPage(); pokeChrome(); break;
+      case ' ': case 'PageDown': e.preventDefault(); nextPage(); pokeChrome(); break;
+      case 'PageUp': e.preventDefault(); prevPage(); pokeChrome(); break;
       case 'Home': e.preventDefault(); goTo(0); break;
       case 'End': e.preventDefault(); goTo(R.pages.length - 1); break;
       case 'b': case 'B': toggleBookmark(); break;
@@ -2215,13 +2242,15 @@ function init() {
     const btn = e.target.closest('button[data-sort]');
     if (btn) setImageSort(btn.dataset.sort);
   });
-  $('#rPrev').onclick = () => { prevPage(); showChrome(); };
-  $('#rNext').onclick = () => { nextPage(); showChrome(); };
+  $('#rPrev').onclick = () => { prevPage(); pokeChrome(); };
+  $('#rNext').onclick = () => { nextPage(); pokeChrome(); };
   $('#rBookmark').onclick = toggleBookmark;
   $('#rMenu').onclick = () => R.panel ? closePanel() : openPanel();
   $('#pagePill').onclick = jumpToPage;
   $('#panelClose').onclick = closePanel;
-  $('#pageSlider').addEventListener('input', e => goTo(Number(e.target.value)));
+  $('#pageSlider').addEventListener('input', e => { goTo(Number(e.target.value)); pokeChrome(); });
+  // バーを操作している間は自動で消えないようにする
+  $$('.r-bar').forEach(bar => bar.addEventListener('pointerdown', pokeChrome));
   $('#endShelf').onclick = closeReader;
   $('#endRestart').onclick = () => { $('#endCard').classList.remove('on'); goTo(0); };
   $('#endStay').onclick = () => $('#endCard').classList.remove('on');
