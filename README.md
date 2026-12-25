@@ -66,7 +66,7 @@ Settings → Pages で Source を **Deploy from a branch**、Branch を **main /
   しおりや最後に見た位置も端末内に保存されます
 - **更新**: 本体を更新してpushすると、次回オンライン起動時に新しいバージョンが検知され、
   再読み込みの案内が表示されます。`index.html` を大きく変更したときは `sw.js` の
-  `CACHE_NAME` のバージョン（`image-reader-v6` の数字）を上げてください
+  `CACHE_NAME` のバージョン（`image-reader-v12` の数字）を上げてください
 
 ### 保存容量の注意
 

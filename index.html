@@ -374,7 +374,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
   <details class="help">
     <summary>使い方</summary>
     <ul>
-      <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。フォルダーの中にサブフォルダーがある場合は、サブフォルダーごとに別々のアルバムに分かれ、アルバム名はそのサブフォルダーの名前になります（親フォルダー直下の画像は親フォルダー名のアルバムになります）。ZIPの中にサブフォルダーがある場合も同じです。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
+      <li><b>取り込み</b>：「フォルダーを選ぶ」で画像の入ったフォルダーを丸ごと選択。ZIPは専用ボタンから、フォルダーのドラッグ＆ドロップでも取り込めます。フォルダーの中にサブフォルダーがある場合は、画像が直接入っているフォルダーごとに別々のアルバムに分かれ、アルバム名はそのフォルダーの名前になります（階層が深くても途中でまとめません。親フォルダー直下の画像は親フォルダー名のアルバムになります）。ZIPの中にサブフォルダーがある場合も同じです。以前のバージョンでまとまって取り込まれたアルバムも、起動時に自動でサブフォルダーごとに分かれます。スマホなどフォルダー選択に未対応のブラウザでは、画像をまとめて選択するかZIPをお使いください。</li>
       <li><b>並び順</b>：アルバムも中の画像も、基本は追加した順（取り込んだ順）です。アルバム一覧の並び替えと、アルバム内の「追加順／名前順」切替で変更できます。</li>
       <li><b>見る</b>：アルバムを開くとサムネイル一覧が出ます。画像をタップすると全画面の1枚表示になり、左右タップ・スワイプ・矢印キーで送れます。上下のバーは画像の上に重なって表示され、画面中央をタップすると表示／非表示を切り替えられます（しばらく操作しないと自動で消えます）。ページ数はバーと一緒に画面中央に表示され、それをタップすると好きな位置へ移動できます。表示モードや背景色などは≡の表示設定から。拡大縮小はピンチイン／ピンチアウト（拡大中はドラッグで移動）。端末の戻るボタンや画面内の戻るボタンでは、1枚表示→サムネイル一覧→アルバム一覧と1階層ずつ戻ります。</li>
       <li><b>オフライン</b>：取り込んだ画像はこの端末内に保存され、電波がなくても見られます。保存容量には上限があるため、元のフォルダーやZIPは消さずに残しておいてください。</li>
@@ -1033,69 +1033,36 @@ async function exportZIP(book) {
 
 /* ---------------- 取り込み ---------------- */
 /* items: [{blob, path}] をアルバムごとにまとめる。
-   親フォルダーの中にサブフォルダーがある場合は、サブフォルダーごとに
-   別々のアルバムに分け、アルバム名はそのサブフォルダーの名前にする。
-   親フォルダー直下の画像は親フォルダー名のアルバムにまとめる。
-   サブフォルダーのさらに下の階層は、そのアルバム内のフォルダー名として残す。
-   アルバムの並びも画像の並びも、取り込んだ順（初出順）のまま保持する。
-
-   ZIPの場合（fromZip）:
-   - 中身が1つのフォルダーにまとまっているZIPは、そのフォルダーを親として扱う
-     （直下の画像だけなら従来どおりZIP名のアルバムにする）
-   - それ以外（直下に画像がある／フォルダーが複数ある）はZIP自体を親として扱い、
-     直下の画像はZIP名、フォルダーはそれぞれその名前のアルバムにする */
-function groupIntoBooks(items, fallbackTitle, fromZip) {
-  const parsed = [];
+   分け方は「画像が直接入っているフォルダー（末端フォルダー）ごと」。
+   階層が何段あっても、末端フォルダーが違えば別アルバムになり、
+   アルバム名はその末端フォルダーの名前になる。
+   例: 親/子1/001.jpg, 親/子2/001.jpg, 親/000.jpg
+       -> アルバム「子1」「子2」「親」の3件
+       親/作品/第1話/001.jpg, 親/作品/第2話/001.jpg
+       -> アルバム「第1話」「第2話」の2件（途中の階層でまとめない）
+   フォルダー情報のない画像（複数選択など）は fallbackTitle の1件にまとめる。
+   ZIPの直下にある画像はZIP名、ZIP内のフォルダー内画像はそのフォルダー名になる。
+   アルバムの並びも画像の並びも、取り込んだ順（初出順）のまま保持する。 */
+function groupIntoBooks(items, fallbackTitle) {
+  const byBook = new Map(); // 末端フォルダーのフルパス -> {title, pages}
   for (const it of items) {
-    const parts = it.path.split('/').filter(Boolean);
-    if (parts.length) parsed.push({ blob: it.blob, parts });
-  }
-  // ZIPの中身が単一フォルダーにまとまっているか
-  let zipRoot = null, zipHasSub = false;
-  if (fromZip && parsed.length && parsed.every(p => p.parts.length >= 2)) {
-    const top = parsed[0].parts[0];
-    if (parsed.every(p => p.parts[0] === top)) {
-      zipRoot = top;
-      zipHasSub = parsed.some(p => p.parts.length >= 3);
-    }
-  }
-  const byBook = new Map(); // key -> {title, list}（同名サブフォルダーは親ごとに分ける）
-  const add = (key, title, blob, rest) => {
-    if (!byBook.has(key)) byBook.set(key, { title, list: [] });
-    byBook.get(key).list.push({ blob, rest });
-  };
-  for (const { blob, parts } of parsed) {
-    if (zipRoot !== null) {
-      const rel = parts.slice(1); // 親フォルダーからの相対パス
-      if (rel.length >= 2) add(zipRoot + '\0' + rel[0], rel[0], blob, rel.slice(1));
-      else add(zipRoot, zipHasSub ? zipRoot : fallbackTitle, blob, rel);
-    } else if (fromZip) {
-      if (parts.length >= 2) add(parts[0], parts[0], blob, parts.slice(1));
-      else add('\0loose', fallbackTitle, blob, parts);
-    } else if (parts.length >= 3) {
-      add(parts[0] + '\0' + parts[1], parts[1], blob, parts.slice(2));
-    } else if (parts.length === 2) {
-      add(parts[0], parts[0], blob, parts.slice(1));
-    } else {
-      add('\0loose', fallbackTitle, blob, parts);
-    }
-  }
-  const result = [];
-  for (const { title, list } of byBook.values()) {
-    const pages = list.map(it => ({
+    const parts = String(it.path || '').replace(/\\/g, '/').split('/').filter(Boolean);
+    if (!parts.length) continue;
+    const dirParts = parts.slice(0, -1);
+    const key = dirParts.length ? dirParts.join('/') : '\0loose';
+    const title = dirParts.length ? dirParts[dirParts.length - 1] : fallbackTitle;
+    if (!byBook.has(key)) byBook.set(key, { title, pages: [] });
+    byBook.get(key).pages.push({
       blob: it.blob,
-      name: it.rest[it.rest.length - 1],
-      chapterName: it.rest.length >= 2 ? it.rest.slice(0, -1).join(' / ') : ''
-    }));
-    const chapters = [];
-    pages.forEach((pg, i) => {
-      let ch = chapters.find(c => c.name === pg.chapterName);
-      if (!ch) { ch = { name: pg.chapterName, start: i, count: 0 }; chapters.push(ch); }
-      ch.count++;
+      name: parts[parts.length - 1],
+      chapterName: ''
     });
-    result.push({ title, chapters, pages });
   }
-  return result;
+  return Array.from(byBook.values()).map(g => ({
+    title: g.title,
+    pages: g.pages,
+    chapters: [{ name: '', start: 0, count: g.pages.length }]
+  }));
 }
 /* 縮小デコードでサムネイルを作る。原寸デコードを避けるので大きな画像でも速い。 */
 async function makeThumb(blob, width) {
@@ -1158,14 +1125,15 @@ function hideImport() {
   importState.timer = 0;
 }
 let lastBookCreatedAt = 0;
-async function saveBook(group, source, progressFn) {
+async function saveBook(group, source, progressFn, opts) {
   const id = uid();
   const sizeBytes = group.pages.reduce((s, p) => s + p.blob.size, 0);
   // 一度に複数アルバムを取り込んでも追加順が崩れないよう、時刻を1msずつずらす
   lastBookCreatedAt = Math.max(Date.now(), lastBookCreatedAt + 1);
   const book = {
     id, title: group.title, source,
-    createdAt: lastBookCreatedAt, lastReadAt: 0,
+    createdAt: (opts && opts.createdAt) || lastBookCreatedAt,
+    lastReadAt: (opts && opts.lastReadAt) || 0,
     pageCount: group.pages.length, chapters: group.chapters,
     coverThumb: null, sizeBytes, progressPage: 0, bookmarks: []
   };
@@ -1225,6 +1193,67 @@ async function saveBook(group, source, progressFn) {
     throw e;
   }
   return book;
+}
+/* 旧バージョンでサブフォルダー分が1アルバムにまとまって取り込まれた分を、
+   起動時にサブフォルダーごとのアルバムへ分け直す（再取り込み不要）。
+   サブフォルダー名は各ページの chapterName に残っているのでそれを使う。
+   新しいアルバムを全部保存してから元のアルバムを消すので、途中で失敗しても
+   画像は失われない。分け直したアルバムは chapterName が空になるため、
+   次回起動時に再度分けられることはない。 */
+let splitChecked = false;
+async function splitExistingAlbums() {
+  if (splitChecked) return;
+  splitChecked = true;
+  const all = await dbAll('books');
+  for (const book of all) {
+    const namedChapters = (book.chapters || [])
+      .map(c => c && c.name).filter(n => n && n !== '本編');
+    if (!namedChapters.length) continue; // サブフォルダー分けの対象でない
+    const pages = await dbPagesOf(book.id);
+    if (!pages.length) continue;
+    const groups = new Map(); // chapterName -> pages（初出順）
+    for (const pg of pages) {
+      const ch = pg.chapterName && pg.chapterName !== '本編' ? pg.chapterName : '';
+      if (!groups.has(ch)) groups.set(ch, []);
+      groups.get(ch).push(pg);
+    }
+    if (!Array.from(groups.keys()).some(Boolean)) continue;
+    if (groups.size === 1) {
+      // 中身が1つのサブフォルダーだけ: アルバム名をそのフォルダー名にそろえる
+      const only = Array.from(groups.keys())[0];
+      const base = only.split(' / ').pop();
+      await idbTx(['books', 'pages'], 'readwrite', tx => {
+        const ps = tx.objectStore('pages');
+        pages.forEach(pg => ps.put({ ...pg, chapterName: '' }));
+        tx.objectStore('books').put({
+          ...book, title: base,
+          chapters: [{ name: '', start: 0, count: pages.length }]
+        });
+      });
+      continue;
+    }
+    let offset = 0;
+    for (const [ch, list] of groups) {
+      const title = ch ? ch.split(' / ').pop() : book.title;
+      const group = {
+        title,
+        chapters: [{ name: '', start: 0, count: list.length }],
+        pages: list.map(pg => ({ blob: pg.blob, name: pg.name, chapterName: '' }))
+      };
+      const nb = await saveBook(group, book.source || 'folder', null, {
+        createdAt: (book.createdAt || Date.now()) + offset,
+        lastReadAt: book.lastReadAt || 0
+      });
+      offset++;
+      // 読書位置としおりを、新アルバム内の位置に移す
+      const pos = new Map(list.map((pg, i) => [pg.idx, i]));
+      nb.progressPage = pos.has(book.progressPage) ? pos.get(book.progressPage) : 0;
+      nb.bookmarks = (book.bookmarks || []).filter(i => pos.has(i)).map(i => pos.get(i));
+      if (offset === 1 && book.coverThumb) nb.coverThumb = book.coverThumb;
+      await dbPut('books', nb);
+    }
+    await dbDeleteBook(book.id);
+  }
 }
 async function importGroups(groups, source, stats) {
   stats = stats || {};
@@ -1357,7 +1386,7 @@ async function importFiles(fileList) {
       if (!items.length) { skipped++; continue; }
       const title = zf.name.replace(ZIP_EXT, '');
       // ZIP内のサブフォルダーごとに分ける（分け方は groupIntoBooks 参照）
-      groups.push(...groupIntoBooks(items, title, true));
+      groups.push(...groupIntoBooks(items, title));
     }
     if (!groups.length) {
       hideImport();
@@ -2300,6 +2329,7 @@ function init() {
   initPWA();
 
   loadSettings()
+    .then(splitExistingAlbums)
     .then(refreshLibrary)
     .catch(e => toast('アルバムの読み込みに失敗しました: ' + e.message));
 }
