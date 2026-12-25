@@ -79,6 +79,8 @@ svg.ic{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-wid
 .stats b{color:var(--ink);font-weight:700}
 .usage{height:4px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:8px 0 4px}
 .usage i{display:block;height:100%;background:var(--green);width:0;transition:width .4s}
+.import-result{margin:6px 0 0;font-size:13px;color:var(--sub)}
+.import-result b{color:var(--green);font-weight:700}
 #dropOverlay{position:fixed;inset:0;z-index:90;display:none;place-items:center;
   background:color-mix(in srgb,var(--accent) 16%,transparent);backdrop-filter:blur(2px);pointer-events:none}
 body.dragging #dropOverlay{display:grid}
@@ -143,7 +145,13 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 .dialog .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 #importBox .bar{height:11px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
 #importBox .bar i{display:block;height:100%;background:var(--accent2);width:0;transition:width .2s}
-#importBox .cap{font-size:13px;color:var(--sub);margin-top:8px;word-break:break-all}
+#importBox .cap{font-size:14px;color:var(--ink);margin-top:10px;word-break:break-all;font-variant-numeric:tabular-nums}
+#importBox h3{display:flex;align-items:center;gap:12px}
+.spinner{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--line);
+  border-top-color:var(--accent);animation:spin .8s linear infinite}
+.spinner.small{width:16px;height:16px;border-width:2.5px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
 #toast{position:fixed;left:50%;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   transform:translate(-50%,16px);z-index:130;background:var(--panel2);color:var(--ink);border:1px solid var(--line);
   border-radius:10px;padding:12px 19px;font-size:14.5px;font-weight:700;opacity:0;pointer-events:none;
@@ -185,8 +193,11 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 #pageWrap.fit-width img.page{width:100%;height:auto;margin:0 auto}
 #pageWrap.fit-width.spread{display:flex!important;align-items:flex-start}
 #pageWrap.fit-width.spread img.page{width:50%}
-#pageWrap.scroll img.page{width:min(920px,100%);height:auto;margin:0 auto 14px}
-.page-loading{position:absolute;inset:0;display:grid;place-items:center;opacity:.6;font-size:14px;pointer-events:none}
+#pageWrap.scroll img.page{width:min(920px,100%);height:auto;min-height:32vh;object-fit:contain;margin:0 auto 14px}
+.page-loading{position:absolute;inset:0;display:grid;place-items:center;opacity:.85;font-size:14px;pointer-events:none;z-index:2}
+.page-loading[hidden]{display:none}
+.page-loading .in{display:flex;align-items:center;gap:10px;background:rgba(13,17,23,.82);color:#e6edf3;
+  border:1px solid #30363d;border-radius:999px;padding:8px 16px;font-weight:700}
 .r-bottom .slider-wrap{flex:1;display:flex;align-items:center;gap:12px;padding:0 6px;min-width:0}
 #pageSlider{flex:1;accent-color:var(--accent);min-height:36px;cursor:pointer}
 #pageLabel{font-size:13.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -222,11 +233,15 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 #gridCount{font-size:13.5px;font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
 .grid-sort-label{font-size:13px;font-weight:700;opacity:.65}
 #thumbGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:6px 16px 28px}
-.thumb{border:0;background:transparent;color:inherit;padding:0;text-align:left;cursor:pointer;min-width:0}
-.thumb img{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:10px;
-  background:#161b22;border:1px solid #30363d}
+.thumb{border:0;background:transparent;color:inherit;padding:0;text-align:left;cursor:pointer;min-width:0;
+  content-visibility:auto;contain-intrinsic-size:150px 185px}
+.thumb .ph{position:relative;width:100%;aspect-ratio:1;border-radius:10px;overflow:hidden;
+  background:#161b22;border:1px solid #30363d;display:grid;place-items:center}
+.thumb .ph .spinner{border-color:#30363d;border-top-color:var(--accent)}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .2s}
+.thumb img.loaded{opacity:1}
 .thumb span{display:block;font-size:12px;opacity:.7;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.thumb.current img{outline:3px solid var(--accent);outline-offset:-1px}
+.thumb.current .ph{outline:3px solid var(--accent);outline-offset:-1px}
 @media (max-width:760px){#thumbGrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;padding:6px 12px 24px}}
 /* reader side panel */
 #panel{position:absolute;top:0;right:0;bottom:0;z-index:8;width:min(380px,92vw);
@@ -325,6 +340,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
     <span id="usageCap">保存容量を確認中…</span>
   </p>
   <div class="usage"><i id="usageBar"></i></div>
+  <p class="import-result" id="importResult" hidden></p>
 
   <div id="shelf"></div>
   <div class="empty" id="emptyState" hidden>
@@ -354,7 +370,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
 
 <div class="scrim" id="importScrim">
   <div class="dialog" id="importBox" role="dialog" aria-label="取り込み中">
-    <h3 id="importTitle">取り込み中…</h3>
+    <h3><span class="spinner" aria-hidden="true"></span><span id="importTitle">取り込み中…</span></h3>
     <div class="bar"><i id="importBar"></i></div>
     <div class="cap" id="importCap"></div>
   </div>
@@ -378,6 +394,7 @@ details.help code{background:var(--panel2);border:1px solid var(--line);border-r
   </div>
   <div id="stage" tabindex="0" aria-label="画像表示エリア">
     <div id="pageWrap"></div>
+    <div class="page-loading" id="pageLoading" hidden><span class="in"><span class="spinner small" aria-hidden="true"></span>読み込み中…</span></div>
     <div id="endCard">
       <div class="box">
         <h3>最後まで見ました</h3>
@@ -434,10 +451,11 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
 const naturalCmp = (a, b) => collator.compare(a, b);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
+const IMG_EXT = /\.(jpe?g|jfif|png|webp|gif|avif|bmp|svg)$/i;
 const ZIP_EXT = /\.(zip|cbz)$/i;
-const MIME = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp',
+const MIME = { jpg:'image/jpeg', jpeg:'image/jpeg', jfif:'image/jpeg', png:'image/png', webp:'image/webp',
   gif:'image/gif', avif:'image/avif', bmp:'image/bmp', svg:'image/svg+xml' };
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 function mimeOf(name, fallback) {
   const m = /\.([a-z0-9]+)$/i.exec(name || '');
   return (m && MIME[m[1].toLowerCase()]) || fallback || 'application/octet-stream';
@@ -456,7 +474,7 @@ function fmtDate(t) {
   return sameDay ? '今日 ' + hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
 }
 let toastTimer = 0;
-function toast(msg, actionLabel, actionFn) {
+function toast(msg, actionLabel, actionFn, ms) {
   const t = $('#toast');
   t.textContent = msg;
   if (actionLabel) {
@@ -467,7 +485,7 @@ function toast(msg, actionLabel, actionFn) {
   }
   t.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('on'), actionLabel ? 9000 : 3400);
+  toastTimer = setTimeout(() => t.classList.remove('on'), ms || (actionLabel ? 9000 : 3400));
 }
 
 /* ---------------- IndexedDB ---------------- */
@@ -500,7 +518,13 @@ function idbReq(req) {
 async function idbTx(stores, mode, fn) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(stores, mode);
+    // relaxed: コミットごとのfsyncを省いて大量保存を速くする（対応ブラウザのみ）
+    let tx;
+    try {
+      tx = mode === 'readwrite'
+        ? db.transaction(stores, mode, { durability: 'relaxed' })
+        : db.transaction(stores, mode);
+    } catch (e) { tx = db.transaction(stores, mode); }
     let out;
     tx.oncomplete = () => resolve(out);
     tx.onerror = () => reject(tx.error);
@@ -595,6 +619,7 @@ async function refreshLibrary() {
   books = await dbAll('books');
   renderShelf();
   updateStorageUI();
+  generateMissingCovers(); // 表紙なしのアルバムは後から埋める
 }
 function sortedBooks() {
   const q = $('#searchInput').value.trim().toLowerCase();
@@ -855,10 +880,6 @@ async function exportZIP(book) {
 }
 
 /* ---------------- 取り込み ---------------- */
-function setImportProgress(ratio, cap) {
-  $('#importBar').style.width = Math.round(ratio * 100) + '%';
-  if (cap != null) $('#importCap').textContent = cap;
-}
 /* items: [{blob, path}] をアルバムごとにまとめる。path先頭がアルバム名。
    画像の並びは取り込んだ順のまま保持する（追加順が基本）。 */
 function groupIntoBooks(items, fallbackTitle) {
@@ -888,59 +909,128 @@ function groupIntoBooks(items, fallbackTitle) {
   }
   return result;
 }
-async function makeCoverThumb(blob) {
+/* 縮小デコードでサムネイルを作る。原寸デコードを避けるので大きな画像でも速い。 */
+async function makeThumb(blob, width) {
   try {
-    const bmp = await createImageBitmap(blob);
-    const scale = Math.min(1, 480 / bmp.width);
+    let bmp;
+    try { bmp = await createImageBitmap(blob, { resizeWidth: width, resizeQuality: 'medium' }); }
+    catch (e) { bmp = await createImageBitmap(blob); }
+    const scale = Math.min(1, width / bmp.width);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bmp.width * scale));
     canvas.height = Math.max(1, Math.round(bmp.height * scale));
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close && bmp.close();
-    return await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
+    return await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.8));
   } catch (e) { return null; }
+}
+/* 表紙は取り込み後に後回しで生成する（取り込み自体を待たせない） */
+const coverTried = new Set();
+let coverQueueRunning = false;
+async function generateMissingCovers() {
+  if (coverQueueRunning) return;
+  coverQueueRunning = true;
+  try {
+    for (const book of books) {
+      if (book.coverThumb || !book.pageCount || coverTried.has(book.id)) continue;
+      coverTried.add(book.id);
+      const pg = await dbGet('pages', book.id + '/000000').catch(() => null);
+      if (!pg || !pg.blob) continue;
+      const thumb = await makeThumb(pg.blob, 480);
+      if (!thumb) continue;
+      book.coverThumb = thumb;
+      await dbPut('books', book).catch(() => {});
+      if (!$('#reader').classList.contains('on')) renderShelf();
+      await nextFrame();
+    }
+  } finally { coverQueueRunning = false; }
+}
+function showImportResult(html) {
+  const el = $('#importResult');
+  el.innerHTML = html;
+  el.hidden = false;
+}
+/* 進捗ダイアログ: 経過秒数を回し続けて、固まったように見せない */
+const importState = { timer: 0, startedAt: 0, cap: '' };
+function renderImportCap() {
+  const sec = Math.max(0, Math.round((Date.now() - importState.startedAt) / 1000));
+  $('#importCap').textContent = importState.cap + (sec >= 2 ? ' ・ 経過 ' + sec + '秒' : '');
+}
+function showImport(title, ratio, cap) {
+  $('#importTitle').textContent = title;
+  $('#importBar').style.width = Math.round(Math.min(1, Math.max(0, ratio)) * 100) + '%';
+  importState.cap = cap || '';
+  renderImportCap();
+  $('#importScrim').classList.add('on');
+  if (!importState.timer) importState.timer = setInterval(renderImportCap, 500);
+}
+function hideImport() {
+  $('#importScrim').classList.remove('on');
+  clearInterval(importState.timer);
+  importState.timer = 0;
 }
 async function saveBook(group, source, progressFn) {
   const id = uid();
   const sizeBytes = group.pages.reduce((s, p) => s + p.blob.size, 0);
-  const coverThumb = group.pages.length ? await makeCoverThumb(group.pages[0].blob) : null;
   const book = {
     id, title: group.title, source,
     createdAt: Date.now(), lastReadAt: 0,
     pageCount: group.pages.length, chapters: group.chapters,
-    coverThumb, sizeBytes, progressPage: 0, bookmarks: []
+    coverThumb: null, sizeBytes, progressPage: 0, bookmarks: []
   };
-  await dbPut('books', book);
-  const CHUNK = 40;
-  for (let i = 0; i < group.pages.length; i += CHUNK) {
-    const slice = group.pages.slice(i, i + CHUNK);
-    await idbTx(['pages'], 'readwrite', tx => {
-      const store = tx.objectStore('pages');
-      slice.forEach((pg, j) => {
-        const idx = i + j;
-        store.put({
-          id: id + '/' + String(idx).padStart(6, '0'),
-          bookId: id, idx, name: pg.name, chapterName: pg.chapterName,
-          blob: pg.blob.type ? pg.blob : new Blob([pg.blob], { type: mimeOf(pg.name) })
+  try {
+    await dbPut('books', book);
+    /* まとめて保存する: 容量48MBか300枚ごとに1トランザクション。
+       進捗はput完了ごとに数えるので、バーが止まって見えない。 */
+    const total = group.pages.length;
+    let done = 0, i = 0;
+    while (i < total) {
+      let end = i, bytes = 0;
+      while (end < total && end - i < 300 && bytes < 48 * 1024 * 1024) {
+        bytes += group.pages[end].blob.size;
+        end++;
+      }
+      const slice = group.pages.slice(i, end);
+      const base = i;
+      await idbTx(['pages'], 'readwrite', tx => {
+        const store = tx.objectStore('pages');
+        slice.forEach((pg, j) => {
+          const idx = base + j;
+          const req = store.put({
+            id: id + '/' + String(idx).padStart(6, '0'),
+            bookId: id, idx, name: pg.name, chapterName: pg.chapterName,
+            blob: pg.blob.type ? pg.blob : new Blob([pg.blob], { type: mimeOf(pg.name) })
+          });
+          req.onsuccess = () => {
+            done++;
+            if (progressFn && (done % 4 === 0 || done === total)) progressFn(done / total, done);
+          };
         });
       });
-    });
-    if (progressFn) progressFn(Math.min(1, (i + slice.length) / group.pages.length));
+      i = end;
+      await nextFrame(); // 進捗表示を描かせる
+    }
+  } catch (e) {
+    await dbDeleteBook(id).catch(() => {}); // 中途半端なアルバムを残さない
+    throw e;
   }
   return book;
 }
-async function importGroups(groups, source) {
-  if (!groups.length) { toast('取り込める画像が見つかりませんでした'); return []; }
-  // 容量チェック
+async function importGroups(groups, source, stats) {
+  stats = stats || {};
+  if (!groups.length) return [];
+  const totalPages = groups.reduce((s, g) => s + g.pages.length, 0);
   const totalSize = groups.reduce((s, g) => s + g.pages.reduce((a, p) => a + p.blob.size, 0), 0);
+  // 容量チェック
   if (navigator.storage && navigator.storage.estimate) {
     try {
       const { usage = 0, quota = 0 } = await navigator.storage.estimate();
       if (quota && usage + totalSize > quota * 0.98) {
+        hideImport();
         const ok = await askModal('保存容量が足りないかもしれません',
           '取り込む容量 ' + fmtBytes(totalSize) + ' に対して、空きは約 ' + fmtBytes(Math.max(0, quota - usage)) +
           ' です。このまま取り込むと途中で失敗する場合があります。続けますか？', '続ける');
-        if (!ok) return [];
+        if (!ok) { showImportResult('取り込みをキャンセルしました。'); return []; }
       }
     } catch (e) { /* 無視 */ }
   }
@@ -948,44 +1038,96 @@ async function importGroups(groups, source) {
   for (const g of groups) {
     const dup = books.find(b => b.title === g.title && b.pageCount === g.pages.length);
     if (dup) {
+      hideImport();
       const ok = await askModal('同じアルバムがありそうです',
         '「' + g.title + '」（' + g.pages.length + '枚）はすでに追加されています。もう1件として追加しますか？', '追加する');
-      if (!ok) return [];
+      if (!ok) { showImportResult('取り込みをキャンセルしました。'); return []; }
       break;
     }
   }
-  $('#importScrim').classList.add('on');
   const saved = [];
+  let donePages = 0;
   try {
-    for (let i = 0; i < groups.length; i++) {
-      const g = groups[i];
-      $('#importTitle').textContent = '「' + g.title + '」を取り込み中…';
-      setImportProgress(0, g.pages.length + '枚');
-      const book = await saveBook(g, source, r =>
-        setImportProgress(r, Math.round(r * g.pages.length) + ' / ' + g.pages.length + ' 枚'));
+    for (const g of groups) {
+      const base = donePages;
+      showImport('読み込み中…「' + g.title + '」', totalPages ? base / totalPages : 0,
+        base + ' / ' + totalPages + ' 枚（' + fmtBytes(totalSize) + '）');
+      await nextFrame();
+      const book = await saveBook(g, source, (r, done) => {
+        const all = base + done;
+        showImport('読み込み中…「' + g.title + '」', totalPages ? all / totalPages : 1,
+          all + ' / ' + totalPages + ' 枚');
+      });
+      donePages += g.pages.length;
       saved.push(book);
     }
   } finally {
-    $('#importScrim').classList.remove('on');
+    hideImport();
   }
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persist().catch(() => {});
   }
   await refreshLibrary();
-  toast(saved.length + '件のアルバムを追加しました（オフラインでも見られます）');
+  const sec = stats.startedAt ? Math.max(1, Math.round((Date.now() - stats.startedAt) / 1000)) : 0;
+  const skippedNote = stats.skipped ? '（画像以外 ' + stats.skipped + '件は除きました）' : '';
+  showImportResult('<b>取り込み完了</b>：' + saved.length + '件のアルバム・' + totalPages + '枚' +
+    (sec ? '・' + sec + '秒' : '') + skippedNote);
+  toast(saved.length + '件のアルバム・' + totalPages + '枚を取り込みました', null, null, 6000);
   return saved;
+}
+/* 拡張子もtypeも無いファイル（Androidのファイル選択で起きる）は中身で判定する */
+async function sniffImageType(file) {
+  try {
+    const b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+        b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+    if (b[0] === 0x42 && b[1] === 0x4d) return 'image/bmp';
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+    if (brand === 'avif' || brand === 'avis') return 'image/avif';
+  } catch (e) { /* 読めなければ対象外 */ }
+  return null;
 }
 /* File一覧（フォルダー選択 / 複数選択）から取り込む */
 async function importFiles(fileList) {
   const files = Array.from(fileList || []);
-  if (!files.length) return;
-  const imageItems = [], zipFiles = [];
+  if (!files.length) {
+    showImportResult('ファイルが選択されませんでした。フォルダーを選び直してください。');
+    toast('ファイルが選択されませんでした');
+    return;
+  }
+  const startedAt = Date.now();
+  importState.startedAt = startedAt;
+  showImport('読み込み中…', 0, '選択された ' + files.length + '件を確認中…');
+  await nextFrame();
+  const imageItems = [], zipFiles = [], unknown = [];
+  let skipped = 0;
+  const skippedExt = new Map();
   for (const f of files) {
-    const path = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
-    if (/(^|\/)(__MACOSX|\.)/.test(path)) continue;
+    const path = (f.webkitRelativePath || f.name || '').replace(/\\/g, '/');
+    if (/(^|\/)(__MACOSX|\.)/.test(path) || !f.size) { skipped++; continue; }
     if (ZIP_EXT.test(f.name)) zipFiles.push(f);
     else if (IMG_EXT.test(f.name) || (f.type && f.type.startsWith('image/'))) {
       imageItems.push({ blob: f, path });
+    } else unknown.push({ f, path });
+  }
+  // 判定できなかったものは中身を確認（並列でまとめて）
+  for (let i = 0; i < unknown.length; i += 16) {
+    const batch = unknown.slice(i, i + 16);
+    const types = await Promise.all(batch.map(u => sniffImageType(u.f)));
+    batch.forEach((u, j) => {
+      if (types[j]) imageItems.push({ blob: new Blob([u.f], { type: types[j] }), path: u.path });
+      else {
+        skipped++;
+        const m = /\.([a-z0-9]+)$/i.exec(u.f.name || '');
+        const ext = m ? '.' + m[1].toLowerCase() : '（拡張子なし）';
+        skippedExt.set(ext, (skippedExt.get(ext) || 0) + 1);
+      }
+    });
+    if (unknown.length > 16) {
+      showImport('読み込み中…', 0, 'ファイルを確認中… ' + Math.min(i + 16, unknown.length) + ' / ' + unknown.length + '件');
     }
   }
   try {
@@ -996,24 +1138,38 @@ async function importFiles(fileList) {
       groups.push(...groupIntoBooks(imageItems, looseTitle));
     }
     for (const zf of zipFiles) {
-      $('#importScrim').classList.add('on');
-      $('#importTitle').textContent = '「' + zf.name + '」を展開中…';
-      setImportProgress(0.3, '');
+      showImport('読み込み中…「' + zf.name + '」を展開中', 0.1, fmtBytes(zf.size));
+      await nextFrame();
       const items = await parseZip(zf);
-      $('#importScrim').classList.remove('on');
-      if (!items.length) { toast('「' + zf.name + '」に画像が入っていませんでした'); continue; }
+      if (!items.length) { skipped++; continue; }
       const title = zf.name.replace(ZIP_EXT, '');
-      // 先頭フォルダーが1つだけなら剥がしてサブフォルダー表示に使う
       const tops = new Set(items.map(it => it.path.split('/')[0]));
       const stripped = (tops.size === 1 && items.every(it => it.path.includes('/')))
         ? items.map(it => ({ blob: it.blob, path: title + '/' + it.path.split('/').slice(1).join('/') }))
         : items.map(it => ({ blob: it.blob, path: title + '/' + it.path }));
       groups.push(...groupIntoBooks(stripped, title));
     }
-    await importGroups(groups, zipFiles.length ? 'zip' : 'folder');
+    if (!groups.length) {
+      hideImport();
+      const detail = Array.from(skippedExt.entries())
+        .sort((a, b) => b[1] - a[1]).slice(0, 5)
+        .map(([ext, n]) => ext + ' × ' + n).join('、');
+      showImportResult('取り込める画像がありませんでした（選択 ' + files.length + '件中 0件）。');
+      await showModal({
+        title: '取り込める画像がありませんでした',
+        text: '選択された ' + files.length + '件の中に、対応する画像（jpg / png / webp / gif など）が見つかりませんでした。' +
+          (detail ? '\n見つかった形式: ' + detail : '') +
+          '\n画像の入ったフォルダーを選ぶか、フォルダーをZIPにして取り込んでみてください。',
+        buttons: [{ label: 'OK', value: true, kind: 'primary' }]
+      });
+      return;
+    }
+    await importGroups(groups, zipFiles.length ? 'zip' : 'folder',
+      { selected: files.length, skipped, startedAt });
   } catch (e) {
-    $('#importScrim').classList.remove('on');
-    toast('取り込みに失敗しました: ' + e.message);
+    hideImport();
+    showImportResult('取り込みに失敗しました：' + esc(e.message || String(e)));
+    toast('取り込みに失敗しました: ' + (e.message || e), null, null, 7000);
   }
 }
 /* ドラッグ＆ドロップ（フォルダー再帰走査） */
@@ -1041,6 +1197,9 @@ async function importDrop(dataTransfer) {
     .filter(i => i.kind === 'file');
   const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
   if (!entries.length) { importFiles(dataTransfer.files); return; }
+  importState.startedAt = Date.now();
+  showImport('読み込み中…', 0, 'ドロップされたフォルダーを確認中…');
+  await nextFrame();
   try {
     let found = [];
     for (const e of entries) found.push(...await entryToItems(e, ''));
@@ -1050,6 +1209,8 @@ async function importDrop(dataTransfer) {
     });
     await importFiles(files);
   } catch (e) {
+    hideImport();
+    showImportResult('ドロップの読み取りに失敗しました：' + esc(e.message || String(e)));
     toast('ドロップの読み取りに失敗しました: ' + e.message);
   }
 }
@@ -1057,12 +1218,45 @@ async function importDrop(dataTransfer) {
 /* ---------------- ビューア ---------------- */
 const R = {
   book: null, pages: [], cur: 0, view: 'grid',
-  urls: new Map(), zoom: 1, tx: 0, ty: 0,
-  chromeTimer: 0, saveTimer: 0, panel: null, scrollIO: null
+  urls: new Map(), thumbUrls: new Map(), zoom: 1, tx: 0, ty: 0,
+  chromeTimer: 0, saveTimer: 0, panel: null, scrollIO: null, gridIO: null
 };
 function pageURL(idx) {
-  if (!R.urls.has(idx)) R.urls.set(idx, URL.createObjectURL(R.pages[idx].blob));
-  return R.urls.get(idx);
+  const pg = R.pages[idx];
+  if (!R.urls.has(pg.id)) R.urls.set(pg.id, URL.createObjectURL(pg.blob));
+  return R.urls.get(pg.id);
+}
+/* グリッドのサムネイルは、画面に近づいたものから縮小デコードして出す。
+   原寸画像を一斉にデコードしないので、枚数が多くても固まらない。 */
+const thumbJobs = [];
+let thumbActive = 0;
+function pumpThumbs() {
+  while (thumbActive < 3 && thumbJobs.length) {
+    const job = thumbJobs.shift();
+    thumbActive++;
+    job().catch(() => {}).finally(() => { thumbActive--; pumpThumbs(); });
+  }
+}
+function loadThumb(img, pg, idx) {
+  const cached = R.thumbUrls.get(pg.id);
+  if (cached) { img.src = cached; return; }
+  thumbJobs.push(async () => {
+    if (!img.isConnected || R.thumbUrls.has(pg.id)) {
+      if (R.thumbUrls.has(pg.id) && img.isConnected) img.src = R.thumbUrls.get(pg.id);
+      return;
+    }
+    const thumb = await makeThumb(pg.blob, 320);
+    const url = thumb ? URL.createObjectURL(thumb) : pageURL(idx);
+    R.thumbUrls.set(pg.id, url);
+    if (img.isConnected) img.src = url;
+  });
+  pumpThumbs();
+}
+function clearReaderUrls() {
+  R.urls.forEach(u => URL.revokeObjectURL(u)); R.urls.clear();
+  R.thumbUrls.forEach(u => URL.revokeObjectURL(u)); R.thumbUrls.clear();
+  thumbJobs.length = 0;
+  if (R.gridIO) { R.gridIO.disconnect(); R.gridIO = null; }
 }
 function folderOf(pg) {
   // 旧データの既定名は表示しない
@@ -1091,24 +1285,50 @@ function setImageSort(v) {
 }
 function renderGrid(scrollToCurrent) {
   const grid = $('#thumbGrid');
+  if (R.gridIO) { R.gridIO.disconnect(); R.gridIO = null; }
+  thumbJobs.length = 0;
   grid.innerHTML = '';
+  // まず枠（スケルトン＋スピナー）を全部出してから、画像は後追いで読み込む
   const frag = document.createDocumentFragment();
+  const cells = [];
   R.pages.forEach((pg, i) => {
     const btn = document.createElement('button');
     btn.className = 'thumb' + (i === R.cur ? ' current' : '');
     btn.setAttribute('aria-label', pg.name + 'を開く');
+    const ph = document.createElement('div');
+    ph.className = 'ph';
+    const spin = document.createElement('span');
+    spin.className = 'spinner small';
+    spin.setAttribute('aria-hidden', 'true');
     const img = document.createElement('img');
     img.alt = pg.name;
-    img.loading = 'lazy';
-    img.src = pageURL(i);
+    img.decoding = 'async';
+    img.onload = () => { img.classList.add('loaded'); spin.remove(); };
+    img.onerror = () => { spin.remove(); };
+    ph.appendChild(spin);
+    ph.appendChild(img);
     const cap = document.createElement('span');
     cap.textContent = pg.name;
-    btn.appendChild(img);
+    btn.appendChild(ph);
     btn.appendChild(cap);
     btn.onclick = () => openImage(i);
+    cells.push({ btn, img, pg, i });
     frag.appendChild(btn);
   });
   grid.appendChild(frag);
+  if ('IntersectionObserver' in window) {
+    R.gridIO = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        const cell = cells[Number(en.target.dataset.pos)];
+        R.gridIO.unobserve(en.target);
+        if (cell) loadThumb(cell.img, cell.pg, cell.i);
+      });
+    }, { root: $('#gridView'), rootMargin: '700px 0px' });
+    cells.forEach((cell, pos) => { cell.btn.dataset.pos = pos; R.gridIO.observe(cell.btn); });
+  } else {
+    cells.forEach(cell => loadThumb(cell.img, cell.pg, cell.i));
+  }
   if (scrollToCurrent) {
     const cur = grid.children[R.cur];
     if (cur) requestAnimationFrame(() => cur.scrollIntoView({ block: 'center' }));
@@ -1134,15 +1354,15 @@ function openImage(pos) {
 async function openBook(bookId, startPage) {
   const book = books.find(b => b.id === bookId) || await dbGet('books', bookId);
   if (!book) return;
-  $('#importScrim').classList.add('on');
-  $('#importTitle').textContent = '「' + book.title + '」を開いています…';
-  setImportProgress(0.5, '');
+  importState.startedAt = Date.now();
+  showImport('読み込み中…「' + book.title + '」', 0.3, (book.pageCount || 0) + '枚を開いています…');
+  await nextFrame(); // ロード表示を先に描かせる
   try {
     R.pages = await dbPagesOf(bookId);
-  } finally { $('#importScrim').classList.remove('on'); }
+  } finally { hideImport(); }
   if (!R.pages.length) { toast('画像が見つかりませんでした'); return; }
   R.book = book;
-  R.urls.forEach(u => URL.revokeObjectURL(u)); R.urls.clear();
+  clearReaderUrls();
   book.lastReadAt = Date.now();
   dbPut('books', book).catch(() => {});
   const reader = $('#reader');
@@ -1160,7 +1380,7 @@ function closeReader() {
   closePanel();
   $('#endCard').classList.remove('on');
   if (R.scrollIO) { R.scrollIO.disconnect(); R.scrollIO = null; }
-  R.urls.forEach(u => URL.revokeObjectURL(u)); R.urls.clear();
+  clearReaderUrls();
   R.book = null; R.pages = [];
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   refreshLibrary();
@@ -1208,6 +1428,23 @@ function resetZoom() {
   R.zoom = 1; R.tx = 0; R.ty = 0;
   $('#pageWrap').style.transform = '';
 }
+let pageLoadToken = 0;
+function watchPageLoading(imgs) {
+  const token = ++pageLoadToken;
+  const el = $('#pageLoading');
+  el.hidden = true;
+  let pending = imgs.length;
+  if (!pending) return;
+  // すぐ表示できるときは出さず、待たされるときだけスピナーを出す
+  const timer = setTimeout(() => { if (token === pageLoadToken && pending > 0) el.hidden = false; }, 120);
+  const done = () => {
+    if (--pending <= 0 && token === pageLoadToken) { clearTimeout(timer); el.hidden = true; }
+  };
+  imgs.forEach(img => {
+    if (img.complete && img.naturalWidth) done();
+    else { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); }
+  });
+}
 function renderPage(jumpScroll) {
   const stage = $('#stage'), wrap = $('#pageWrap');
   if (R.scrollIO) { R.scrollIO.disconnect(); R.scrollIO = null; }
@@ -1217,12 +1454,14 @@ function renderPage(jumpScroll) {
   wrap.className = '';
   wrap.innerHTML = '';
   if (settings.mode === 'scroll') {
+    pageLoadToken++; $('#pageLoading').hidden = true;
     wrap.classList.add('scroll');
     const frag = document.createDocumentFragment();
     R.pages.forEach((pg, i) => {
       const img = document.createElement('img');
       img.className = 'page'; img.alt = pg.name || ('画像 ' + (i + 1));
       img.loading = i < 3 ? 'eager' : 'lazy';
+      img.decoding = 'async';
       img.dataset.idx = i;
       img.src = pageURL(i);
       frag.appendChild(img);
@@ -1241,16 +1480,22 @@ function renderPage(jumpScroll) {
     if (settings.mode === 'spread') wrap.classList.add('spread');
     let idxs = visiblePages();
     if (settings.mode === 'spread' && settings.dir === 'rtl') idxs = idxs.slice().reverse();
-    idxs.forEach(i => {
+    const imgs = idxs.map(i => {
       const img = document.createElement('img');
       img.className = 'page'; img.alt = R.pages[i].name || ('画像 ' + (i + 1));
+      img.decoding = 'async';
       img.src = pageURL(i);
       wrap.appendChild(img);
+      return img;
     });
+    watchPageLoading(imgs);
     stage.scrollTop = 0; stage.scrollLeft = 0;
-    // 先読み
+    // 先読み（デコードまで済ませて送りを速くする）
     [R.cur + 1, R.cur + 2, R.cur - 1].forEach(i => {
-      if (i >= 0 && i < R.pages.length) { const im = new Image(); im.src = pageURL(i); }
+      if (i >= 0 && i < R.pages.length) {
+        const im = new Image(); im.decoding = 'async'; im.src = pageURL(i);
+        if (im.decode) im.decode().catch(() => {});
+      }
     });
   }
   updateReaderChrome();
@@ -1670,6 +1915,10 @@ async function collectDirFiles(dirHandle, prefix, out) {
       const file = await entry.getFile();
       try { Object.defineProperty(file, 'webkitRelativePath', { value: prefix + entry.name }); } catch (err) {}
       out.push(file);
+      if (out.length % 50 === 0) {
+        importState.cap = 'フォルダーの中を確認中… ' + out.length + '件';
+        renderImportCap();
+      }
     } else if (entry.kind === 'directory') {
       await collectDirFiles(entry, prefix + entry.name + '/', out);
     }
@@ -1679,10 +1928,17 @@ async function pickFolder() {
   if (typeof window.showDirectoryPicker === 'function') {
     try {
       const dir = await window.showDirectoryPicker();
+      importState.startedAt = Date.now();
+      showImport('読み込み中…「' + dir.name + '」', 0, 'フォルダーの中を確認中…');
+      await nextFrame();
       const files = [];
       await collectDirFiles(dir, dir.name + '/', files);
       if (files.length) await importFiles(files);
-      else toast('フォルダーの中に取り込めるファイルがありませんでした');
+      else {
+        hideImport();
+        showImportResult('「' + esc(dir.name) + '」の中にファイルがありませんでした。');
+        toast('フォルダーの中にファイルがありませんでした');
+      }
       return;
     } catch (e) {
       if (e && e.name === 'AbortError') return; // キャンセル
@@ -1700,9 +1956,15 @@ function init() {
   $('#emptyPickFolder').onclick = pickFolder;
   $('#pickFiles').onclick = () => $('#fileInput').click();
   if (!folderPickerSupported) $('#pickNote').hidden = false;
-  $('#folderInput').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
-  $('#fileInput').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
-  $('#imageInput').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+  // 先に配列へコピーしてからリセットする（Androidでfilesが空になるのを防ぐ）
+  const onPick = e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    importFiles(files);
+  };
+  $('#folderInput').onchange = onPick;
+  $('#fileInput').onchange = onPick;
+  $('#imageInput').onchange = onPick;
   $('#searchInput').addEventListener('input', renderShelf);
   $('#sortSelect').addEventListener('change', renderShelf);
 
