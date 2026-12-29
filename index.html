@@ -149,10 +149,17 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
 #viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #viewer.on{display:block}
-#track{display:flex;height:100%;will-change:transform;transform:translate3d(0,0,0);backface-visibility:hidden}
-.page{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;contain:layout paint}
-.page.offwin{visibility:hidden}
-.page{position:relative}
+/* v53: pages are absolutely positioned inside a viewport-sized track
+   instead of a flex row as wide as the whole folder. The old track
+   was one huge composited layer (folder pages x screen width) that
+   the GPU had to tile/raster while sliding, which read as frame
+   drops; now the moving layer is one screen and off-window pages
+   are display:none, so a slide only ever composites prev/current/
+   next. */
+#track{position:relative;width:100%;height:100%;will-change:transform;transform:translate3d(0,0,0);backface-visibility:hidden}
+.page{position:absolute;top:0;left:calc(var(--u,0)*100%);width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;contain:layout paint}
+body.dir-right .page{left:calc(var(--u,0)*-100%)}
+.page.offwin{display:none}
 /* spread seam: pages align to the inner edge so they touch with no gap.
    The black-line setting opens a plain black gap (~1.5% of width, like
    the accidental gap the user liked). No shadow/gradient (v30). */
@@ -171,7 +178,7 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 .page img.fullImg{position:absolute;inset:0;margin:auto;opacity:0;transition:opacity .22s linear}
 .page img.fullImg.instant{transition:none}
 .page img.fullImg.on{opacity:1}
-.page .slot.full-on img.thumbImg{visibility:hidden}
+.page .slot.full-on img.thumbImg{display:none}
 .vbar{position:absolute;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(13,17,23,.88);color:#e6edf3;transition:opacity .25s}
 #vtop{top:0}#vbottom{bottom:0;justify-content:center}
 .vbar.hidden{opacity:0;pointer-events:none}
@@ -290,7 +297,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v52";
+const VERSION="v53";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -312,8 +319,6 @@ const uiSec=2,animMode="on",swipeMode="on";
 function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
   document.getElementById("viewer").style.background=bg}
 function applyDir(){document.body.classList.toggle("dir-right",dirMode==="right");
-  document.getElementById("track").style.flexDirection=
-  dirMode==="right"?"row-reverse":"row";
   document.querySelectorAll(".page.spread").forEach(pg=>{
     pg.style.flexDirection=dirMode==="right"?"row-reverse":"row"})}
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
@@ -527,12 +532,25 @@ function decodeOriginal(pi){
     const im=new Image();im.decoding="async";im.src=cacheUrl(meta.id,rec.blob);
     return (im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>im);
   }).then(im=>{origDecoding.delete(pi);
-    if(im&&gen===cacheGen)origCache.set(pi,im);return im})
+    if(im&&gen===cacheGen){origCache.set(pi,im);
+      while(origCache.size>4)origCache.delete(origCache.keys().next().value)}
+    return im})
     .catch(()=>{origDecoding.delete(pi);return null});
   origDecoding.set(pi,pr);return pr}
-/* v36: the full image shown while sliding IS the original (kept
-   decoded in cache), so pinch zoom needs no size swap at all */
-function setZoomOriginal(on){zoomOriginal=on}
+/* v53: while sliding, pages show a screen-sized decode (in memory
+   only, nothing extra stored) so the GPU never composites original-
+   sized textures; pinch zoom swaps the current page to the true
+   original and back, so zoom quality is unchanged. */
+function setZoomOriginal(on){
+  if(on===zoomOriginal)return;zoomOriginal=on;
+  if(on){(units[unitIdx]||[]).forEach(pi=>{
+    decodeOriginal(pi).then(im=>{
+      if(!im||!zoomOriginal||!(units[unitIdx]||[]).includes(pi))return;
+      const fu=document.querySelector('#track .fullImg[data-page="'+pi+'"]');
+      if(fu)fu.src=im.src}).catch(()=>{})})}
+  else{document.querySelectorAll("#track .fullImg").forEach(fu=>{
+    const pi=+fu.dataset.page,dc=decodedCache.get(pi),oc=origCache.get(pi);
+    if(dc&&oc&&fu.src===oc.src)fu.src=dc.src})}}
 const thumbCache=new Map();
 function thumbUrl(meta){
   if(!thumbCache.has(meta.id))
@@ -986,24 +1004,26 @@ let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
 let trackX=0,animRaf=0,animating=false,animDoneCb=null,dragOffset0=0,dragDy0=0;
 let dragTargetDx=0,dragTargetDy=0,followRaf=0,followLastT=0;
 let viewerW=0;function refreshViewerW(){viewerW=viewer.clientWidth||window.innerWidth;return viewerW}
-/* v35: while swiping, the page chases the finger's target position at
+/* v53: while swiping, the page chases the finger's target position at
    a fixed maximum speed instead of mirroring the finger 1:1: one
-   screen width per ~220ms at most (v32 was ~320ms, which felt laggy),
-   so a fast flick still cannot make the page jump over instantly,
+   screen width per ~150ms at most (v35 was ~220ms; the user found
+   the whole swipe turn slower than a tap turn, so the cap is raised
+   to tap-like speed while still preventing an instant jump-over),
    while a slow drag is below the cap and follows the finger exactly.
    When the page has fallen far behind the finger it also closes a
    fraction of the remaining gap each frame, so the lag shrinks
    quickly without a sudden jump. On release it settles with the
-   same easeOutQuart as a tap. */
+   same easeOutQuart as a tap, with the duration scaled to the
+   remaining distance (see animateTo). */
 function stopFollow(){if(followRaf)cancelAnimationFrame(followRaf);followRaf=0}
 function followStep(now){
   followRaf=0;
   if(!dragging||scale>1)return;
   const dt=Math.min(50,Math.max(0,now-followLastT));followLastT=now;
-  const maxStep=(viewerW||refreshViewerW())/220*dt; /* fixed speed cap */
+  const maxStep=(viewerW||refreshViewerW())/150*dt; /* fixed speed cap */
   const ddx=dragTargetDx-dx,ddy=dragTargetDy-dy;
-  const stepX=Math.min(Math.abs(ddx),Math.max(maxStep,Math.abs(ddx)*dt/160));
-  const stepY=Math.min(Math.abs(ddy),Math.max(maxStep,Math.abs(ddy)*dt/160));
+  const stepX=Math.min(Math.abs(ddx),Math.max(maxStep,Math.abs(ddx)*dt/110));
+  const stepY=Math.min(Math.abs(ddy),Math.max(maxStep,Math.abs(ddy)*dt/110));
   dx+=Math.sign(ddx)*stepX;
   dy+=Math.sign(ddy)*stepY;
   if(Math.abs(dragTargetDx-dx)<0.5)dx=dragTargetDx;
@@ -1088,8 +1108,9 @@ function buildTrack(){
   if(verticalObserver){verticalObserver.disconnect();verticalObserver=null}
   verticalTrack.innerHTML="";verticalEls=[];
   track.innerHTML="";pageEls.length=0;paintCenter=-999;paintRadius=-1;
-  units.forEach(u=>{const pg=document.createElement("div");
+  units.forEach((u,ui)=>{const pg=document.createElement("div");
     pg.className="page"+(effSpread?" spread":"")+(u.length===1?" single":"");
+    pg.style.setProperty("--u",ui);
     u.forEach(pi=>{const slot=document.createElement("div");slot.className="slot";
       const th=document.createElement("img");th.className="thumbImg";th.alt="";th.dataset.page=pi;
     th.onload=()=>pg.classList.add("loaded");
@@ -1107,43 +1128,78 @@ function buildTrack(){
    - the full image is decoded off-screen first and only swapped in
      (opacity) after decode completes, so a half-loaded image is never
      shown; for a spread both pages swap together;
-   - decoded full images are kept in decodedCache (nearest ~72 pages,
-     at least +-10 units around the current one) and reused, so going
-     back never re-decodes;
+   - decoded display images are kept in decodedCache (nearest ~28 pages)
+     and reused, so going back never re-decodes;
    - a background queue keeps decoding ahead, nearest pages first. */
+function displayDecodeTarget(){
+  /* long edge the screen can actually show (DPR capped at 2) */
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  return Math.min(1600,Math.ceil(Math.max(viewer.clientWidth||0,viewer.clientHeight||0,window.innerWidth,window.innerHeight)*dpr))}
+async function decodeDisplayImage(meta){
+  const rec=await getOne("images",meta.id).catch(()=>null);
+  if(!rec||!rec.blob)return null;
+  const target=displayDecodeTarget();
+  if(window.createImageBitmap){
+    try{
+      const probe=await createImageBitmap(rec.blob);
+      const longEdge=Math.max(probe.width,probe.height);
+      if(longEdge<=target){probe.close&&probe.close()}
+      else{
+        const scale=target/longEdge;
+        const cv=document.createElement("canvas");
+        cv.width=Math.max(1,Math.round(probe.width*scale));
+        cv.height=Math.max(1,Math.round(probe.height*scale));
+        const ctx=cv.getContext("2d");
+        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+        ctx.drawImage(probe,0,0,cv.width,cv.height);
+        probe.close&&probe.close();
+        const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+        if(blob){
+          const im=new Image();im.decoding="async";
+          im.src=cacheUrl("d:"+meta.id+"@"+target,blob);
+          if(im.decode)await im.decode().catch(()=>{});
+          return im}}
+    }catch(_){/* fall through to the original */}
+  }
+  const im=new Image();im.decoding="async";im.src=cacheUrl(meta.id,rec.blob);
+  if(im.decode)await im.decode().catch(()=>{});
+  return im}
 function decodeFull(pi){
   if(decodedCache.has(pi))return Promise.resolve(decodedCache.get(pi));
   if(decodingCache.has(pi))return decodingCache.get(pi);
   if(!curImages[pi])return Promise.resolve(null);
   const gen=cacheGen;
-  const pr=pageUrl(curImages[pi]).then(url=>{
-    if(!url)return null;
-    const im=new Image();im.decoding="async";im.src=url;
-    return (im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>im);
-  }).then(im=>{
+  const pr=decodeDisplayImage(curImages[pi]).then(im=>{
     decodingCache.delete(pi);
     if(im&&gen===cacheGen){decodedCache.set(pi,im);trimDecodedCache()}
     return im}).catch(()=>{decodingCache.delete(pi);return null});
   decodingCache.set(pi,pr);return pr}
 function trimDecodedCache(){
-  if(decodedCache.size<=72)return;
+  if(decodedCache.size<=28)return;
   const curPage=(units[unitIdx]||[0])[0];
   const far=[...decodedCache.keys()]
-    .filter(pi=>Math.abs(pi-curPage)>24)
+    .filter(pi=>Math.abs(pi-curPage)>12)
     .sort((a,b)=>Math.abs(b-curPage)-Math.abs(a-curPage));
   for(const pi of far){
-    if(decodedCache.size<=72)break;
+    if(decodedCache.size<=28)break;
     decodedCache.delete(pi);
     const fu=track.querySelector('.fullImg[data-page="'+pi+'"]');
     if(fu){fu.classList.remove("on");fu.removeAttribute("src");
       if(fu.parentElement)fu.parentElement.classList.remove("full-on")}}}
 let thumbQueueRunning=false;
 function preloadAllThumbs(){
+  /* v53: only thumbnails near the current page (was: every page in
+     the folder up front, which kept the decoder busy for minutes on
+     big folders). Re-run on settle to extend the window as the user
+     moves; far entries are dropped so memory stays flat. */
+  const curPage=(units[unitIdx]||[0])[0];
+  for(const pi of [...thumbImgCache.keys()])
+    if(Math.abs(pi-curPage)>24)thumbImgCache.delete(pi);
   if(thumbQueueRunning)return;thumbQueueRunning=true;
   const gen=cacheGen;
   const pages=curImages.map((_,i)=>i)
-    .filter(pi=>!thumbImgCache.has(pi))
-    .sort((a,b)=>Math.abs(a-(units[unitIdx]||[0])[0])-Math.abs(b-(units[unitIdx]||[0])[0]));
+    .filter(pi=>Math.abs(pi-curPage)<=16&&!thumbImgCache.has(pi))
+    .sort((a,b)=>Math.abs(a-curPage)-Math.abs(b-curPage));
   let i=0;
   const worker=async()=>{
     while(i<pages.length&&gen===cacheGen){
@@ -1157,19 +1213,20 @@ function preloadAllThumbs(){
         thumbImgCache.set(pi,im);
         const th=track.querySelector('.thumbImg[data-page="'+pi+'"]');
         if(th&&!th.src)th.src=url}catch(_){}}};
-  Promise.all([worker(),worker(),worker(),worker()])
+  Promise.all([worker(),worker()])
     .finally(()=>{thumbQueueRunning=false})}
 let decodeWorkers=0;
 function scheduleBackgroundDecode(){
-  /* nearest pages first; keep at least +-10 units (and up to ~72 pages)
-     decoded ahead of wherever the user is flipping */
+  /* nearest pages first; a modest window decoded ahead (v53: was
+     +-10 units / 96 pages with 2 workers, which kept the decoder
+     competing with the slide). One worker, paused while sliding. */
   const order=[];
   for(let d=0;d<units.length;d++){
     for(const u of d===0?[unitIdx]:[unitIdx+d,unitIdx-d]){
       if(units[u])order.push(...units[u])}
-    if(order.length>=96)break}
+    if(order.length>=32)break}
   decodeQueue=order.filter(pi=>!decodedCache.has(pi)&&!decodingCache.has(pi));
-  while(decodeWorkers<2&&decodeQueue.length){
+  while(decodeWorkers<1&&decodeQueue.length){
     decodeWorkers++;
     (async()=>{const gen=cacheGen;
       while(decodeQueue.length&&gen===cacheGen){
@@ -1209,11 +1266,11 @@ function ensureUnit(u){
     .then(()=>{if(pageEls[u]===pg)pis.forEach(applyFullToDom)})}
 let paintCenter=-999,paintRadius=-1;
 function paintWindow(radius){
-  /* v33: while sliding/dragging only current +-1 unit is painted, so
-     the compositor moves the smallest possible layer (prev/current/
-     next is all a slide can ever show). After settling it widens to
-     +-2. Only the changed range is toggled, never the whole track. */
-  const r=radius==null?((animating||dragging)?1:2):radius;
+  /* v53: only current +-1 unit is ever painted (prev/current/next
+     is all a slide can show), settled or sliding, so there is no
+     widen/narrow toggle churn around each turn. Only the changed
+     range is toggled, never the whole track. */
+  const r=radius==null?1:radius;
   if(paintCenter===unitIdx&&paintRadius===r)return;
   const lo=paintCenter<-100?0:Math.min(paintCenter-paintRadius,unitIdx-r);
   const hi=paintCenter<-100?pageEls.length-1:Math.max(paintCenter+paintRadius,unitIdx+r);
@@ -1222,8 +1279,9 @@ function paintWindow(radius){
   paintCenter=unitIdx;paintRadius=r}
 function updateWindow(){
   paintWindow();
-  pageEls.forEach((pg,u)=>{
-    if(Math.abs(u-unitIdx)<=2)ensureUnit(u)});
+  for(let u=unitIdx-1;u<=unitIdx+1;u++)
+    if(pageEls[u])ensureUnit(u);
+  preloadAllThumbs();
   scheduleBackgroundDecode()}
 function updateWindowSoon(){
   /* ALL heavy work (ensure/decode scheduling, thumb/full swaps) runs
@@ -1252,29 +1310,35 @@ function animateTo(target,onDone,initVel){
   const from=trackX,dist=target-from;
   if(Math.abs(dist)<0.5){trackX=target;paintTrack();
     if(onDone)onDone();return}
-  /* v34: a little of the finger's velocity carries into the settle
-     (inertia, LINE-manga style), but capped hard so it never snaps
-     over instantly: duration only shrinks 450ms -> 340ms at most and
-     the initial slope is clamped. Tap turns (initVel 0) keep the
-     exact v31 450ms easeOutQuart feel. */
+  /* v53: a swipe settle must feel as fast as a tap turn, and the
+     whole slide must glide (nuru-nuru) without frame-drop feel.
+     A tap moves a full screen width in 450ms. Before, a swipe still
+     took 340-450ms for only the remaining distance and started at
+     the finger's (much slower) slope, so it felt slower than a tap.
+     Now the swipe duration scales with the remaining distance --
+     450ms * (remaining/width)^0.8, floored at 180ms so it never
+     pops over instantly -- and a fast flick shaves up to a further
+     15% off. The curve is easeOutCubic for both tap and swipe:
+     easeOutQuart put 94% of the travel in the first half, then
+     crawled, which read as sticky rather than smooth; cubic spreads
+     the glide evenly with a long soft landing. The clock starts on
+     the first painted frame, not at call time, so the first frame
+     no longer jumps ~13% of the width in one step. */
+  const isSwipe=initVel!==undefined&&initVel!==null;
   const vIn=Math.abs(initVel||0);
-  const dur=Math.max(340,450-Math.min(110,vIn*55));
+  const w=viewerW||refreshViewerW();
+  const frac=Math.min(1,Math.abs(dist)/w);
+  let dur=isSwipe?Math.max(180,Math.min(400,450*Math.pow(frac,0.8))):450;
+  if(isSwipe)dur*=1-Math.min(0.15,vIn*0.08);
+  dur=Math.round(dur);
   animating=true;animDoneCb=onDone||null;paintWindow(1);
-  animUntil=performance.now()+dur;
+  animUntil=performance.now()+dur+32;
   vel=0; /* consumed: a later tap/key turn must not inherit flick speed */
-  const t0=performance.now(),dyFrom=dy;
-  /* cubic Hermite: start slope = carried velocity (clamped to stay
-     monotonic), end slope 0 for the long soft landing */
-  let m0=(initVel||0)*dur;
-  const mMax=2.6*Math.abs(dist);
-  if(Math.sign(m0)!==Math.sign(dist))m0=0;
-  m0=Math.sign(dist)*Math.min(Math.abs(m0),mMax);
+  let t0=null;const dyFrom=dy;
   const step=now=>{
+    if(t0===null)t0=now;
     const t=Math.min(1,(now-t0)/dur);
-    let e;
-    if(m0===0)e=1-Math.pow(1-t,4); /* easeOutQuart */
-    else{const t2=t*t,t3=t2*t;
-      e=(2*t3-3*t2+1)*0+(t3-2*t2+t)*(m0/dist)+(-2*t3+3*t2)*1}
+    const e=1-Math.pow(1-t,3); /* easeOutCubic glide */
     trackX=from+dist*e;dy=dyFrom*(1-e);paintTrack();
     if(t<1){animRaf=requestAnimationFrame(step);return}
     animRaf=0;animating=false;trackX=target;dy=0;paintTrack();
@@ -1291,11 +1355,12 @@ function animateCloseDown(){
   animating=true;paintWindow(1);
   const H=viewer.clientHeight||window.innerHeight;
   const fromDy=dy,dist=H-fromDy,dur=380;
-  animUntil=performance.now()+dur;
-  const t0=performance.now();
+  animUntil=performance.now()+dur+32;
+  let t0=null;
   const step=now=>{
+    if(t0===null)t0=now;
     const t=Math.min(1,(now-t0)/dur);
-    const e=1-Math.pow(1-t,4);
+    const e=1-Math.pow(1-t,3);
     dy=fromDy+dist*e;paintTrack();
     if(t<1){animRaf=requestAnimationFrame(step);return}
     animRaf=0;animating=false;
@@ -1517,8 +1582,8 @@ function endPointer(e){
      the speed-capped page has caught up yet */
   const fwd=dirMode==="right"?(dragTargetDx>w*0.18||vel>0.45):(dragTargetDx<-w*0.18||vel<-0.45);
   const back=dirMode==="right"?(dragTargetDx<-w*0.18||vel<-0.45):(dragTargetDx>w*0.18||vel>0.45);
-  /* carry a capped slice of finger velocity into the settle */
-  const inertiaVel=Math.sign(vel)*Math.min(Math.abs(vel),1.6)*0.55;
+  /* carry a capped slice of finger velocity into the settle speed */
+  const inertiaVel=Math.sign(vel)*Math.min(Math.abs(vel),2.4)*0.7;
   if(fwd)setUnit(unitIdx+1,true,inertiaVel);
   else if(back)setUnit(unitIdx-1,true,inertiaVel);
   else{dx=0;dy=0;animateTo(baseX(),null,inertiaVel)}}
