@@ -35,24 +35,36 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .openBtn{background:#1f6feb;border-color:#1f6feb;color:#fff}
 .delBtn{color:#f85149}
 #menuBtn,#vMenu{font-size:14px;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:8px 14px}
+.subhead{font-size:14px;font-weight:600;color:#8b949e;margin:4px 0 10px}
 .empty{color:#8b949e;text-align:center;padding:60px 0;font-size:14px}
-#progress{position:fixed;inset:0;z-index:60;background:rgba(13,17,23,.88);display:none;align-items:center;justify-content:center}
-#progress.on{display:flex}
-#progress .box{width:min(420px,86vw);background:#161b22;border:1px solid #30363d;border-radius:14px;padding:22px}
-#progress .label{font-size:15px;margin-bottom:12px;word-break:break-all}
+#progress{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:none;pointer-events:none;width:min(420px,92vw)}
+#progress.on{display:block}
+#progress .box{background:rgba(22,27,34,.97);border:1px solid #4493f8;border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+#progress .label{font-size:15px;font-weight:600;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:8px;background:#21262d;border-radius:99px;overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:#4493f8;border-radius:99px;transition:width .15s}
-#progress .sub{color:#8b949e;font-size:13px;margin-top:10px;display:flex;justify-content:space-between}
+#progress .sub{color:#c9d1d9;font-size:13px;margin-top:7px;display:flex;justify-content:space-between;gap:10px}
+#progPct{font-weight:700;color:#4493f8}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#4493f8;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 #settings{position:fixed;inset:0;z-index:50;display:none}
 #settings.on{display:block}
 #settings .panel{position:absolute;top:56px;right:12px;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 72px);overflow-y:auto;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
-.seg{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
-.seg button{flex:1;padding:8px 4px;font-size:13px;white-space:nowrap}
-.seg button.on{background:#1f6feb;border-color:#1f6feb;color:#fff;font-weight:600}
-#selbar{display:none;gap:10px;align-items:center;margin-bottom:14px}
+/* iOS-style segmented control: a thumb slides sideways to the
+   selected segment (settings + album sort) */
+.seg{position:relative;display:flex;gap:0;margin-bottom:14px;background:#21262d;border:1px solid #30363d;border-radius:99px;padding:3px}
+.seg .thumb{position:absolute;top:3px;bottom:3px;left:3px;border-radius:99px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
+.seg button{position:relative;z-index:1;flex:1;padding:8px 4px;font-size:13px;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s}
+.seg button.on{color:#fff;font-weight:600}
+#selbar{display:none;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+#selbar button:disabled{opacity:.45;cursor:default}
+#delProgress{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:65;display:none;pointer-events:none;width:min(420px,92vw)}
+#delProgress.on{display:block}
+#delProgress .box{background:rgba(22,27,34,.96);border:1px solid #30363d;border-radius:12px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#delProgress .label{font-size:14px;margin-bottom:8px}
+#delProgress .bar>i{background:#f85149}
+#delProgress .sub{color:#8b949e;font-size:12px;margin-top:6px;display:flex;justify-content:space-between}
 #selbar.on{display:flex}
 #selbar .n{flex:1;font-size:14px}
 .card.sel{outline:2px solid #4493f8;outline-offset:-2px}
@@ -105,7 +117,7 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #gridHomeBtn:active{background:#2f81f7}
 #gridHomeBtn.on{display:block}
 body.album-view main{padding-bottom:88px}
-#toast{pointer-events:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
@@ -119,9 +131,11 @@ body.album-view main{padding-bottom:88px}
     <button class="primary" id="folderBtn">フォルダーを開く</button>
     <button id="zipBtn">ZIPを開く</button>
     <button id="bulkBtn">一括削除</button>
+    <div class="seg" id="albumSortSeg" style="margin:0;min-width:170px"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
   <div id="selbar"><span class="n" id="selCount"></span>
+    <button id="selAll">全部選択</button>
     <button class="delBtn" id="selDelete">選択した0件を削除</button>
     <button id="selCancel">キャンセル</button></div>
   <div id="content"></div>
@@ -137,7 +151,8 @@ body.album-view main{padding-bottom:88px}
 <label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button></div>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
 <label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
-<label>並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
+<label>アルバムの並び順</label><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
+<label>画像の並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
 <button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
 </div></div>
 
@@ -147,6 +162,11 @@ body.album-view main{padding-bottom:88px}
   <div class="sub"><span id="progCount"></span><span id="progTime"></span><span id="progPct"></span></div>
 </div></div>
 
+<div id="delProgress"><div class="box">
+  <div class="label"><span class="spin"></span><span id="delProgLabel">削除中</span></div>
+  <div class="bar"><i id="delProgBar"></i></div>
+  <div class="sub"><span id="delProgCount"></span><span id="delProgPct"></span></div>
+</div></div>
 <button id="gridHomeBtn">← ホームへ戻る</button>
 <div id="viewer">
   <div id="track"></div>
@@ -160,7 +180,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v35";
+const VERSION="v37";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -169,6 +189,7 @@ const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 let sortMode=localStorage.getItem("ir-sort")||"name";
 if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
 let colsMode=localStorage.getItem("ir-cols")||"auto";
+let albumSortMode=localStorage.getItem("ir-album-sort")||"name";
 let fitMode=localStorage.getItem("ir-fit")||"contain";if(fitMode==="original")fitMode="contain";
 let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
@@ -191,20 +212,24 @@ function applyFit(){document.querySelectorAll(".page .slot img").forEach(im=>{
   else{im.style.width="";im.style.maxWidth="100%";im.style.maxHeight="100%"}
   im.style.objectFit="contain"})}
 function refreshSegs(){
-  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode};
-  document.querySelectorAll(".seg button").forEach(b=>{
-    b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)})}
+  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
+  document.querySelectorAll("#settings .seg button").forEach(b=>{
+    b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)});
+  updateSegThumbs()}
 
 /* ---------- IndexedDB ---------- */
 let dbP=null;
 function db(){if(dbP)return dbP;dbP=new Promise((res,rej)=>{
-  const r=indexedDB.open("image-reader",3);
+  const r=indexedDB.open("image-reader",4);
   r.onupgradeneeded=e=>{const d=r.result;
     if(e.oldVersion<1){d.createObjectStore("albums",{keyPath:"id"});
       const s=d.createObjectStore("images",{keyPath:"id"});s.createIndex("albumId","albumId")}
     if(e.oldVersion<2){d.createObjectStore("thumbs",{keyPath:"id"});
       const m=d.createObjectStore("imagemeta",{keyPath:"id"});m.createIndex("albumId","albumId")}
-    if(e.oldVersion<3){d.createObjectStore("display",{keyPath:"id"})}};
+    if(e.oldVersion<3){d.createObjectStore("display",{keyPath:"id"})}
+    /* v36: display-size copies abolished (capacity); originals are
+       decoded/cached directly for smooth paging */
+    if(e.oldVersion<4&&d.objectStoreNames.contains("display"))d.deleteObjectStore("display")};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});return dbP}
 function tx(store,mode,fn){return db().then(d=>new Promise((res,rej)=>{
   const t=d.transaction(store,mode),s=t.objectStore(store);let out;
@@ -232,49 +257,11 @@ async function makeThumb(blob){
     const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;
     cv.getContext("2d").drawImage(bmp,0,0);bmp.close&&bmp.close();
     return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.72))}catch(_){return null}}
-/* v34: three sizes per image -- thumb (320px, grids), display
-   (long edge 1600px, page sliding), original (pinch zoom only).
-   Sliding decodes/composites the display size, which is far lighter
-   than the original, so paging stays smooth like a native reader. */
-async function makeDisplay(blob){
-  try{const bmp=await createImageBitmap(blob);
-    const scale=Math.min(1,1600/Math.max(bmp.width,bmp.height));
-    if(scale>=1){bmp.close&&bmp.close();return null} /* already small: original is the display size */
-    const cv=document.createElement("canvas");
-    cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
-    const cx=cv.getContext("2d");cx.imageSmoothingQuality="high";
-    cx.drawImage(bmp,0,0,cv.width,cv.height);bmp.close&&bmp.close();
-    return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85))}catch(_){return null}}
 async function mapLimit(items,limit,fn){
   const out=new Array(items.length);let i=0;
   await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
     while(i<items.length){const j=i++;out[j]=await fn(items[j])}}));
   return out}
-let displayGenCache=new Map();
-function ensureDisplay(meta){ /* generate + save display size if missing */
-  if(displayGenCache.has(meta.id))return displayGenCache.get(meta.id);
-  const pr=(async()=>{
-    const d=await getOne("display",meta.id).catch(()=>null);
-    if(d&&d.blob)return d.blob;
-    const rec=await getOne("images",meta.id).catch(()=>null);
-    if(!rec)return null;
-    const db2=await makeDisplay(rec.blob);
-    if(db2)put("display",{id:meta.id,blob:db2}).catch(()=>{});
-    return db2})().catch(()=>null);
-  displayGenCache.set(meta.id,pr);return pr}
-/* existing albums: build display sizes in the background, a few at a
-   time and yielding between them, so first open after update is not
-   blocked; the viewer also generates on demand as a fallback */
-let displayMigrationStarted=false;
-async function migrateDisplays(){
-  if(displayMigrationStarted)return;displayMigrationStarted=true;
-  try{
-    const meta=await getAll("imagemeta").catch(()=>[]);
-    const have=new Set(await tx("display","readonly",st=>reqP(st.getAllKeys())).catch(()=>[]));
-    const missing=meta.filter(m=>!have.has(m.id));
-    for(const m of missing){
-      await ensureDisplay(m);
-      await new Promise(r=>setTimeout(r,30))}}catch(_){}}
 async function loadThumbInto(meta,im){
   const t=await getOne("thumbs",meta.id).catch(()=>null);
   if(t&&t.blob){im.src=cacheUrl("t:"+meta.id,t.blob);return}
@@ -287,28 +274,72 @@ async function albumImages(albumId){
   const all=await tx("images","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
   return sortImgs(all)}
 async function deleteAlbum(albumId){
-  const ids=await idxKeys("images","albumId",albumId);
-  await tx("images","readwrite",s=>{for(const i of ids)s.delete(i)});
-  await tx("imagemeta","readwrite",s=>{for(const i of ids)s.delete(i)});
-  await tx("thumbs","readwrite",s=>{for(const i of ids)s.delete(i)});
-  await tx("display","readwrite",s=>{for(const i of ids)s.delete(i)});
-  await tx("albums","readwrite",s=>reqP(s.delete(albumId)))}
+  /* recursive: sub-albums go with their parent (v36 hierarchy) */
+  const albums=await getAll("albums").catch(()=>[]);
+  const kids=new Map();
+  albums.forEach(a=>{if(a.parentId){if(!kids.has(a.parentId))kids.set(a.parentId,[]);
+    kids.get(a.parentId).push(a.id)}});
+  const ids=[];const walk=id=>{ids.push(id);(kids.get(id)||[]).forEach(walk)};
+  walk(albumId);
+  for(const id of ids){
+    const imgIds=await idxKeys("images","albumId",id);
+    await tx("images","readwrite",st=>{for(const i of imgIds)st.delete(i)});
+    await tx("imagemeta","readwrite",st=>{for(const i of imgIds)st.delete(i)});
+    await tx("thumbs","readwrite",st=>{for(const i of imgIds)st.delete(i)});
+    await tx("albums","readwrite",st=>reqP(st.delete(id)));
+    localStorage.removeItem("ir-last-"+id);
+    localStorage.removeItem("ir-lastidx-"+id);
+    localStorage.removeItem("ir-lastview-"+id)}}
 
 /* ---------- state / navigation ---------- */
-let view="home",curAlbum=null,curImages=[],navDepth=0,suppressPop=false,albumList=[];
-function pushNav(){history.pushState({d:++navDepth},"")}
-window.addEventListener("popstate",()=>{if(suppressPop){suppressPop=false;return}
-  navDepth=Math.max(0,navDepth-1);
-  if(view==="viewer")closeViewer(true);
-  else if(view==="album")showHome(true)});
-function goBack(){if(navDepth>0)history.back();
-  else if(view==="viewer")closeViewer(true);
-  else if(view==="album")showHome(true)}
+let view="home",curAlbum=null,curImages=[],albumList=[];
+let navStack=[{t:"home"}];
+function pushNav(entry){navStack.push(entry);history.pushState({d:navStack.length},"")}
+window.addEventListener("popstate",async()=>{
+  if(navStack.length>1)navStack.pop();
+  const top=navStack[navStack.length-1];
+  if(view==="viewer"){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
+  if(top.t==="album"){
+    if(!albumList.length)await loadAlbums();
+    const al=albumList.find(a=>a.id===top.id)||curAlbum;
+    if(al){await renderAlbum(al,{keepUrls:true});return}}
+  showHome(true)});
+function goBack(){if(navStack.length>1)history.back()}
 $("backBtn").onclick=goBack;$("vBack").onclick=e=>{e.stopPropagation();goBack()};
+async function loadAlbums(){
+  albumList=await getAll("albums");
+  albumList.sort(albumSortMode==="added"
+    ?(a,b)=>(a.created||0)-(b.created||0)||natural.compare(a.name,b.name)
+    :(a,b)=>natural.compare(a.name,b.name));
+  return albumList}
+function paintAlbumSortBtn(){
+  document.querySelectorAll("#albumSortSeg button").forEach(b=>
+    b.classList.toggle("on",b.dataset.asort===albumSortMode));
+  updateSegThumbs()}
+function updateSegThumbs(){
+  document.querySelectorAll(".seg").forEach(seg=>{
+    const btns=[...seg.querySelectorAll("button")];
+    if(!btns.length)return;
+    let th=seg.querySelector(".thumb");
+    if(!th){th=document.createElement("div");th.className="thumb";seg.prepend(th)}
+    const idx=Math.max(0,btns.findIndex(b=>b.classList.contains("on")));
+    th.style.width="calc((100% - 6px) / "+btns.length+")";
+    th.style.transform="translateX("+(idx*100)+"%)"})}
+function childrenOf(id){return albumList.filter(a=>a.parentId===id)}
+function totalCount(al,seen){
+  seen=seen||new Set();if(seen.has(al.id))return 0;seen.add(al.id);
+  let n=al.count||0;
+  for(const c of childrenOf(al.id))n+=totalCount(c,seen);
+  return n}
+function findCoverId(al,seen){
+  seen=seen||new Set();if(seen.has(al.id))return null;seen.add(al.id);
+  if(al.coverId)return al.coverId;
+  for(const c of childrenOf(al.id)){const f=findCoverId(c,seen);if(f)return f}
+  return null}
 
 let toastTimer=null;
-function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",3200)}
+function toast(msg,ms){const t=$("toast");t.textContent=msg;t.style.display="block";
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",ms||3200)}
 
 /* ---------- home / album grid ---------- */
 let objUrls=[];const urlCache=new Map();
@@ -317,19 +348,14 @@ let objUrls=[];const urlCache=new Map();
 const decodedCache=new Map(),decodingCache=new Map(),thumbImgCache=new Map();
 let decodeQueue=[],cacheGen=0;
 function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[];urlCache.clear();blobCache.clear();thumbCache.clear();
-  decodedCache.clear();decodingCache.clear();thumbImgCache.clear();decodeQueue.length=0;cacheGen++;origCache.clear();origDecoding.clear();zoomOriginal=false;displayGenCache=new Map()}
+  decodedCache.clear();decodingCache.clear();thumbImgCache.clear();decodeQueue.length=0;cacheGen++;origCache.clear();origDecoding.clear();zoomOriginal=false}
 function cacheUrl(key,b){let u=urlCache.get(key);
   if(!u){u=URL.createObjectURL(b);urlCache.set(key,u);objUrls.push(u)}return u}
-const blobCache=new Map(); /* id -> Promise<url> of DISPLAY size */
+const blobCache=new Map(); /* id -> Promise<url> of the original */
 function pageUrl(meta){
   if(!blobCache.has(meta.id))
-    blobCache.set(meta.id,(async()=>{
-      const d=await getOne("display",meta.id).catch(()=>null);
-      if(d&&d.blob)return cacheUrl("d:"+meta.id,d.blob);
-      const gen=await ensureDisplay(meta);
-      if(gen)return cacheUrl("d:"+meta.id,gen);
-      const rec=await getOne("images",meta.id).catch(()=>null);
-      return rec?cacheUrl(meta.id,rec.blob):""})().catch(()=>""));
+    blobCache.set(meta.id,getOne("images",meta.id)
+      .then(rec=>rec?cacheUrl(meta.id,rec.blob):"").catch(()=>""));
   return blobCache.get(meta.id)}
 const origCache=new Map(),origDecoding=new Map();let zoomOriginal=false;
 function decodeOriginal(pi){
@@ -345,22 +371,9 @@ function decodeOriginal(pi){
     if(im&&gen===cacheGen)origCache.set(pi,im);return im})
     .catch(()=>{origDecoding.delete(pi);return null});
   origDecoding.set(pi,pr);return pr}
-/* pinch zoom swaps the current spread to originals; releasing zoom
-   swaps back to the light display size used for sliding */
-function setZoomOriginal(on){
-  if(zoomOriginal===on)return;zoomOriginal=on;
-  const pg=pageEls[unitIdx];if(!pg||!units[unitIdx])return;
-  units[unitIdx].forEach((pi,i)=>{
-    const slot=pg.children[i];if(!slot)return;
-    const fu=slot.children[1];if(!fu)return;
-    if(on){decodeOriginal(pi).then(im=>{
-      if(im&&zoomOriginal&&pageEls[unitIdx]===pg){
-        fu.classList.add("instant");fu.src=im.src;fu.classList.add("on");
-        requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}})}
-    else{const dc=decodedCache.get(pi);
-      if(dc){fu.classList.add("instant");fu.src=dc.src;
-        requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}}})}
-
+/* v36: the full image shown while sliding IS the original (kept
+   decoded in cache), so pinch zoom needs no size swap at all */
+function setZoomOriginal(on){zoomOriginal=on}
 const thumbCache=new Map();
 function thumbUrl(meta){
   if(!thumbCache.has(meta.id))
@@ -369,7 +382,7 @@ function thumbUrl(meta){
       .catch(()=>pageUrl(meta)));
   return thumbCache.get(meta.id)}
 
-let selectMode=false,selected=new Set();
+let selectMode=false,selected=new Set(),deleting=false;
 function fmtDate(t){if(!t)return"";const d=new Date(+t);
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function updateSelBar(){
@@ -377,113 +390,189 @@ function updateSelBar(){
   document.body.classList.toggle("selecting",selectMode);
   $("bulkBtn").style.display=selectMode?"none":"";
   $("selCount").textContent=selected.size+" 件選択中";
-  $("selDelete").textContent="選択した"+selected.size+"件を削除"}
-$("bulkBtn").onclick=()=>{selectMode=true;selected.clear();showHome(true)};
-$("selCancel").onclick=()=>{selectMode=false;selected.clear();showHome(true)};
+  $("selDelete").textContent="選択した"+selected.size+"件を削除";
+  const tops=albumList.filter(a=>!a.parentId);
+  const allSel=tops.length>0&&tops.every(a=>selected.has(a.id));
+  $("selAll").textContent=allSel?"全部解除":"全部選択";
+  $("selAll").disabled=deleting||!tops.length;
+  $("selDelete").disabled=deleting||!selected.size;
+  $("selCancel").disabled=deleting}
+$("bulkBtn").onclick=async()=>{await loadAlbums();selectMode=true;selected.clear();showHome(true)};
+$("selAll").onclick=()=>{
+  if(deleting)return;
+  const tops=albumList.filter(a=>!a.parentId);
+  const allSel=tops.length>0&&tops.every(a=>selected.has(a.id));
+  if(allSel)selected.clear();
+  else tops.forEach(a=>selected.add(a.id));
+  document.querySelectorAll(".card[data-album-id]").forEach(card=>
+    card.classList.toggle("sel",selected.has(card.dataset.albumId)));
+  updateSelBar()};
+$("selCancel").onclick=()=>{if(deleting)return;selectMode=false;selected.clear();showHome(true)};
+function paintDelProgress(done,total){
+  $("delProgress").classList.add("on");
+  $("delProgLabel").textContent="削除中… "+done+" / "+total+" 件";
+  $("delProgBar").style.width=(total?Math.round(done/total*100):0)+"%";
+  $("delProgCount").textContent=done+" / "+total+" 件削除済み";
+  $("delProgPct").textContent=(total?Math.round(done/total*100):0)+"%"}
 $("selDelete").onclick=async()=>{
-  if(!selected.size)return;
-  if(!confirm(selected.size+" アルバムを削除しますか？"))return;
-  for(const id of selected)await deleteAlbum(id);
-  selectMode=false;selected.clear();toast("削除しました");showHome(true)};
+  if(deleting||!selected.size)return;
+  const ids=[...selected],total=ids.length;
+  if(!confirm(total+" アルバムを削除しますか？"))return;
+  deleting=true;updateSelBar();paintDelProgress(0,total);
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  let done=0,failed=0;
+  for(const id of ids){
+    try{await deleteAlbum(id);done++;
+      const card=document.querySelector('.card[data-album-id="'+CSS.escape(id)+'"]');
+      if(card)card.remove();
+    }catch(e){failed++}
+    paintDelProgress(done+failed,total);
+    await new Promise(r=>requestAnimationFrame(r))}
+  deleting=false;
+  $("delProgress").classList.remove("on");
+  selectMode=false;selected.clear();
+  await showHome(true);
+  toast(failed?done+"件削除しました（"+failed+"件失敗）":done+"件削除しました",4500)};
+
+function buildAlbumCard(al){
+  const card=document.createElement("div");card.className="card";card.dataset.albumId=al.id;
+  if(selected.has(al.id))card.classList.add("sel");
+  const check=document.createElement("div");check.className="check";check.textContent="✓";
+  card.appendChild(check);
+  const th=document.createElement("div");th.className="thumb";
+  const im=document.createElement("img");im.loading="lazy";im.decoding="async";th.appendChild(im);
+  const meta=document.createElement("div");meta.className="meta";
+  const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
+  const ct=document.createElement("div");ct.className="count";
+  const lv=localStorage.getItem("ir-lastview-"+al.id);
+  const hasRead=!!localStorage.getItem("ir-last-"+al.id);
+  const dateStr=hasRead&&lv?" ・ 最終閲覧 "+fmtDate(lv)
+    :al.created?" ・ 追加日 "+fmtDate(al.created):"";
+  const subN=childrenOf(al.id).length;
+  const paintCount=()=>{ct.textContent=totalCount(al)+" 枚"+
+    (subN?" ・ サブ "+subN:"")+dateStr};
+  paintCount();
+  meta.append(nm,ct);card.append(th,meta);
+  const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
+  const cb=document.createElement("button");cb.className="contBtn";
+  const paintContBtn=()=>{
+    const own=al.count||0;
+    const resume=lastIdx>0&&own&&lastIdx<own;
+    cb.style.display=own?"":"none";
+    cb.innerHTML="<span>"+(resume?"続きから開く":"最初から開く")+"</span><span>（"+
+      (resume?lastIdx+1:1)+" / "+(own||"…")+"）</span>"};
+  paintContBtn();
+  cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
+    await openAlbum(al);
+    openViewer(lastIdx>0&&al.count&&lastIdx<al.count?lastIdx:0)};
+  card.appendChild(cb);
+  const btns=document.createElement("div");btns.className="btns";
+  const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
+  ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
+  const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
+  db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
+    if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（サブアルバムも削除されます）":"")))return;
+    await deleteAlbum(al.id);toast("削除しました");
+    if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
+    else showHome(true)};
+  btns.append(ob,db2);card.appendChild(btns);
+  card.onclick=()=>{
+    if(deleting)return;
+    if(selectMode){
+      selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
+      card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
+    openAlbum(al)};
+  (async()=>{ /* backfill own count / cover once, cover may come from a sub */
+    if(al.count==null){al.count=await idxCount("images","albumId",al.id).catch(()=>0);
+      if(!al.coverId){const keys=await idxKeys("imagemeta","albumId",al.id).catch(()=>[]);
+        if(keys.length)al.coverId=keys[0]}
+      put("albums",al).catch(()=>{})}
+    paintCount();paintContBtn();
+    const coverId=findCoverId(al);
+    if(coverId)loadThumbInto({id:coverId},im);
+    else{const m=await albumMeta(al.id).catch(()=>[]);
+      if(m.length){al.coverId=m[0].id;al.count=m.length;
+        put("albums",al).catch(()=>{});paintCount();paintContBtn();
+        loadThumbInto(m[0],im)}}})();
+  return card}
 
 async function showHome(fromPop){
-  view="home";curAlbum=null;revokeUrls();
-  updateGridNav();
+  view="home";curAlbum=null;navStack=[{t:"home"}];revokeUrls();
+  updateGridNav();paintAlbumSortBtn();
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
-  $("folderBtn").style.display="";$("zipBtn").style.display="";$("bulkBtn").style.display=selectMode?"none":"";
+  $("folderBtn").style.display="";$("zipBtn").style.display="";
+  $("bulkBtn").style.display=selectMode?"none":"";
+  $("albumSortSeg").style.display="flex";
   $("deleteAlbumBtn").style.display="none";
   updateSelBar();
-  let albums=await getAll("albums");
-  albums.sort((a,b)=>natural.compare(a.name,b.name));
-  albumList=albums;
+  await loadAlbums();
+  const tops=albumList.filter(a=>!a.parentId);
   const c=$("content");c.innerHTML="";
-  if(!albums.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
+  if(!tops.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
   const frag=document.createDocumentFragment();
-  for(const al of albums){
-    const card=document.createElement("div");card.className="card";
-    if(selected.has(al.id))card.classList.add("sel");
-    const check=document.createElement("div");check.className="check";check.textContent="✓";
-    card.appendChild(check);
-    const th=document.createElement("div");th.className="thumb";
-    {const im=document.createElement("img");im.loading="lazy";im.decoding="async";th.appendChild(im);
-     (async()=>{await null; /* cover from small thumb; backfill count/cover once */
-       if(al.count==null){al.count=await idxCount("images","albumId",al.id).catch(()=>0);
-         const keys=await idxKeys("imagemeta","albumId",al.id).catch(()=>[]);
-         if(!al.coverId&&keys.length)al.coverId=keys[0];
-         put("albums",al).catch(()=>{})}
-       ct.textContent=al.count+" 枚"+dateStr;
-       if(card._paintContBtn)card._paintContBtn();
-       if(al.coverId)loadThumbInto({id:al.coverId},im);
-       else{const meta=await albumMeta(al.id).catch(()=>[]);
-         if(meta.length){al.coverId=meta[0].id;al.count=meta.length;
-           put("albums",al).catch(()=>{});loadThumbInto(meta[0],im)}}})()}
-    const meta=document.createElement("div");meta.className="meta";
-    const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
-    const ct=document.createElement("div");ct.className="count";
-    const lv=localStorage.getItem("ir-lastview-"+al.id);
-    /* unread albums show the date they were added, not a last-viewed
-       date; once actually read, show last viewed instead (v30) */
-    const hasRead=!!localStorage.getItem("ir-last-"+al.id);
-    const dateStr=hasRead&&lv?" ・ 最終閲覧 "+fmtDate(lv)
-      :al.created?" ・ 追加日 "+fmtDate(al.created):"";
-    ct.textContent=(al.count!=null?al.count+" 枚":"")+dateStr;
-    meta.append(nm,ct);card.append(th,meta);
-    const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
-    const cb=document.createElement("button");cb.className="contBtn";
-    const paintContBtn=()=>{
-      const resume=lastIdx>0&&al.count&&lastIdx<al.count;
-      cb.style.display=al.count===0?"none":"";
-      cb.innerHTML="<span>"+(resume?"続きから開く":"最初から開く")+"</span><span>（"+
-        (resume?lastIdx+1:1)+" / "+(al.count!=null?al.count:"…")+"）</span>"};
-    paintContBtn();card._paintContBtn=paintContBtn;
-    cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
-      await openAlbum(al);
-      openViewer(lastIdx>0&&al.count&&lastIdx<al.count?lastIdx:0)};
-    card.appendChild(cb)
-    const btns=document.createElement("div");btns.className="btns";
-    const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
-    ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
-    const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
-    db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
-      if(!confirm("「"+al.name+"」を削除しますか？"))return;
-      await deleteAlbum(al.id);toast("削除しました");showHome(true)};
-    btns.append(ob,db2);card.appendChild(btns);
-    card.onclick=()=>{
-      if(selectMode){
-        selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
-        card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
-      openAlbum(al)};
-    frag.appendChild(card)}grid.appendChild(frag);applyCols()}
+  for(const al of tops)frag.appendChild(buildAlbumCard(al));
+  grid.appendChild(frag);applyCols()}
+document.querySelectorAll("#albumSortSeg button").forEach(b=>b.onclick=async()=>{
+  if(albumSortMode===b.dataset.asort)return;
+  albumSortMode=b.dataset.asort;
+  localStorage.setItem("ir-album-sort",albumSortMode);
+  paintAlbumSortBtn();refreshSegs();
+  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
+  else showHome(true)});
 
-async function openAlbum(al,opts){
+async function openAlbum(al){
+  pushNav({t:"album",id:al.id});
+  revokeUrls();
+  await renderAlbum(al)}
+async function renderAlbum(al,opts){
   opts=opts||{};
-  view="album";curAlbum=al;if(!opts.noPush)pushNav();revokeUrls();
-  if(!albumList.length||!albumList.some(a=>a.id===al.id)){
-    albumList=await getAll("albums").catch(()=>[]);
-    albumList.sort((a,b)=>natural.compare(a.name,b.name))}
+  view="album";curAlbum=al;
+  if(!opts.keepUrls&&opts.revoke)revokeUrls();
+  await loadAlbums();
+  const fresh=albumList.find(a=>a.id===al.id);if(fresh)al=fresh,curAlbum=al;
   $("title").textContent=al.name;$("backBtn").style.display="";
-  $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
+  $("folderBtn").style.display="none";$("zipBtn").style.display="none";
+  $("bulkBtn").style.display="none";$("albumSortSeg").style.display="flex";
+  document.body.classList.remove("selecting");
   $("deleteAlbumBtn").style.display="";
   $("selbar").classList.remove("on");
+  paintAlbumSortBtn();
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
   curImages=await albumMeta(al.id);
+  const kids=childrenOf(al.id);
   const c=$("content");c.innerHTML="";
-  const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
-  const lastId=localStorage.getItem("ir-last-"+al.id);
-  const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){
-    const cell=e.target,im=cell.querySelector("img");
-    if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
-    io.unobserve(cell)}}},{rootMargin:"400px"});
-  curImages.forEach((img,i)=>{
-    const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
-    if(img.id===lastId)cell.classList.add("last");
-    cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
-    cell.onclick=()=>openViewer(i);
-    grid.appendChild(cell);io.observe(cell)});
-  applyCols();updateGridNav();
-  const lastCell=grid.querySelector(".cell.last");
-  if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
+  if(kids.length){
+    const h=document.createElement("div");h.className="subhead";
+    h.textContent="サブアルバム";c.appendChild(h);
+    const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
+    const frag=document.createDocumentFragment();
+    for(const k of kids)frag.appendChild(buildAlbumCard(k));
+    grid.appendChild(frag)}
+  if(curImages.length){
+    if(kids.length){const h=document.createElement("div");h.className="subhead";
+      h.textContent="画像";c.appendChild(h)}
+    const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
+    const lastId=localStorage.getItem("ir-last-"+al.id);
+    const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){
+      const cell=e.target,im=cell.querySelector("img");
+      if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
+      io.unobserve(cell)}}},{rootMargin:"400px"});
+    curImages.forEach((img,i)=>{
+      const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
+      if(img.id===lastId)cell.classList.add("last");
+      cell.classList.add("skel");const _im=document.createElement("img");
+      _im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
+      cell.onclick=()=>openViewer(i);
+      grid.appendChild(cell);io.observe(cell)});
+    const lastCell=grid.querySelector(".cell.last");
+    if(lastCell&&!opts.keepScroll)
+      setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
+  if(!kids.length&&!curImages.length)
+    c.innerHTML='<div class="empty">画像がありません</div>';
+  applyCols();updateGridNav()}
+async function openAlbumRefresh(){
+  if(curAlbum)await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true})}
 
 /* ---------- album grid: home button ---------- */
 function updateGridNav(){
@@ -507,85 +596,122 @@ function showProgress(label,done,total){
   if(!$("progress").classList.contains("on"))progStart=Date.now();
   $("progTime").textContent=Math.floor((Date.now()-progStart)/1000)+"秒";
   $("progress").classList.add("on");
-  $("progLabel").textContent=label;
   const pct=total?Math.round(done/total*100):0;
+  $("progLabel").textContent=label;
   $("progBar").style.width=pct+"%";
-  $("progCount").textContent=done+" / "+total;
+  $("progCount").textContent=done+" / "+total+" 枚（残り "+Math.max(0,total-done)+" 枚）";
   $("progPct").textContent=pct+"%"}
 function hideProgress(){$("progress").classList.remove("on")}
 
-function groupKey(path,rootName){
-  const parts=path.split("/").filter(Boolean);
-  const dirs=parts.slice(0,-1);
-  if(!dirs.length)return{key:rootName,name:rootName};
-  return{key:dirs.join("/"),name:dirs[dirs.length-1]}}
-
+/* v36 hierarchy: a folder/ZIP becomes a main album; each subfolder
+   becomes a sub-album inside it (recursively). Images directly in a
+   folder belong to that folder's album. */
+function itemDirs(it){
+  let segs=it.path.split("/").filter(Boolean);
+  if(segs[0]!==it.rootName)segs=[it.rootName,...segs];
+  const dirs=segs.slice(0,-1);
+  return dirs.length?dirs:[it.rootName]}
+async function ensureAlbumChain(dirs,byKey,created){
+  let parent=null,al=null;
+  for(let i=0;i<dirs.length;i++){
+    const key=dirs.slice(0,i+1).join("/");
+    al=byKey.get(key);
+    if(!al){al={id:crypto.randomUUID(),name:dirs[i],importKey:key,
+                parentId:parent?parent.id:null,created:created||Date.now(),count:0};
+      await put("albums",al);byKey.set(key,al)}
+    else if(parent&&al.parentId!==parent.id){al.parentId=parent.id;await put("albums",al)}
+    parent=al}
+  return al}
+const yieldUi=()=>new Promise(r=>setTimeout(r,0));
+async function refreshAfterImport(albumIds){
+  /* reflect each finished album immediately, without disturbing
+     reading: viewer is left alone entirely */
+  await loadAlbums();
+  const y=window.scrollY;
+  if(view==="home"&&!selectMode){await showHome(true);window.scrollTo(0,y)}
+  else if(view==="album"&&curAlbum&&albumIds.includes(curAlbum.id)){
+    await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+    window.scrollTo(0,y)}}
 async function importItems(items){ /* items: {path,rootName,name,blob} */
   if(!items.length){toast("画像が見つかりませんでした");return}
   const groups=new Map();
   for(const it of items){
-    const g=groupKey(it.path,it.rootName);
-    if(!groups.has(g.key))groups.set(g.key,{name:g.name,items:[]});
-    groups.get(g.key).items.push(it)}
-  const existing=await getAll("albums");
-  const byKey=new Map(existing.map(a=>[a.importKey,a]));
+    const dirs=itemDirs(it),key=dirs.join("/");
+    if(!groups.has(key))groups.set(key,{dirs,items:[]});
+    groups.get(key).items.push(it)}
+  const byKey=new Map((await getAll("albums")).map(a=>[a.importKey,a]));
   let done=0,added=0;
-  showProgress("取り込み中",0,items.length);
+  showProgress("取り込み中… 0 / "+items.length+" 枚",0,items.length);
   try{
-    for(const [key,g] of groups){
-      let al=byKey.get(key);
-      if(!al){al={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
-        await put("albums",al);byKey.set(key,al)}
+    for(const g of groups.values()){
+      const al=await ensureAlbumChain(g.dirs,byKey);
       const have=new Set((await albumMeta(al.id)).map(i=>i.name+"|"+i.size));
       let batch=[],batchBytes=0;
       const flush=async()=>{if(!batch.length)return;const b=batch;batch=[];batchBytes=0;
         for(let a=0;;a++){try{await putMany("images",b);
             await putMany("imagemeta",b.map(i=>({id:i.id,albumId:i.albumId,name:i.name,path:i.path,added:i.added,size:i.blob.size})));
-            /* thumbnails + display sizes generated (limited parallel)
-               so grids and page sliding never decode originals */
-            const made=await mapLimit(b,4,async i=>{
-              const [tb,db2]=await Promise.all([makeThumb(i.blob),makeDisplay(i.blob)]);
-              return{tb:tb?{id:i.id,blob:tb}:null,db:db2?{id:i.id,blob:db2}:null}});
-            const okT=made.map(m=>m.tb).filter(Boolean);
-            const okD=made.map(m=>m.db).filter(Boolean);
+            /* thumbnails only (v36: no display-size copies);
+               limited parallelism + yields so reading stays smooth */
+            const made=await mapLimit(b,2,async i=>{
+              const tb=await makeThumb(i.blob);
+              return tb?{id:i.id,blob:tb}:null});
+            const okT=made.filter(Boolean);
             if(okT.length)await putMany("thumbs",okT);
-            if(okD.length)await putMany("display",okD);
             break}
-          catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,300*(a+1)))}}};
+          catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,300*(a+1)))}}
+        await yieldUi()};
       for(const it of g.items){
         done++;
         if(!have.has(it.name+"|"+it.blob.size)){
           batch.push({id:crypto.randomUUID(),albumId:al.id,name:it.name,path:it.path,
                       blob:it.blob,added:Date.now()+done});added++;batchBytes+=it.blob.size}
-        if(batch.length>=100||batchBytes>=16*1024*1024)await flush();
-        if(done%10===0||done===items.length){
-          showProgress("取り込み中："+g.name,done,items.length);
-          await new Promise(r=>setTimeout(r,0))}}
+        if(batch.length>=50||batchBytes>=8*1024*1024)await flush();
+        if(done%5===0||done===items.length){
+          showProgress("取り込み中… "+done+" / "+items.length+" 枚（"+g.dirs.join(" / ")+"）",done,items.length);
+          await yieldUi()}}
       await flush();
       al.count=await idxCount("images","albumId",al.id).catch(()=>al.count);
       if(!al.coverId){const m=await albumMeta(al.id);if(m.length)al.coverId=m[0].id}
-      await put("albums",al)}
+      await put("albums",al);
+      /* ancestors get a cover too, so the main album card is not blank */
+      if(al.coverId)for(let i=1;i<g.dirs.length;i++){
+        const anc=byKey.get(g.dirs.slice(0,i).join("/"));
+        if(anc&&!anc.coverId){anc.coverId=al.coverId;await put("albums",anc)}}
+      const chainIds=g.dirs.map((_,i)=>byKey.get(g.dirs.slice(0,i+1).join("/")).id);
+      await refreshAfterImport(chainIds)}
     toast(groups.size+" アルバム / "+added+" 枚を取り込みました（"+Math.floor((Date.now()-progStart)/1000)+"秒）");
-  }catch(e){console.error(e);toast("取り込みに失敗しました（"+(e.name||e.message||e)+"）")}
-  hideProgress();showHome(true)}
+  }catch(e){console.error(e);toast("取り込みに失敗しました（"+(e.name||e.message||e)+"）")}}
+
+/* background import queue: browsing/reading is never blocked;
+   progress is a small non-blocking pill at the bottom */
+const importQueue=[];let importing=false;
+function enqueueImport(job){
+  importQueue.push(job);
+  if(importing)return;importing=true;
+  (async()=>{
+    while(importQueue.length){
+      try{await importQueue.shift()()}catch(e){console.error(e)}
+      await yieldUi()}
+    importing=false;hideProgress()})()}
 
 $("folderBtn").onclick=()=>$("folderInput").click();
 $("zipBtn").onclick=()=>$("zipInput").click();
-$("folderInput").onchange=async e=>{
+$("folderInput").onchange=e=>{
   const files=[...e.target.files].filter(f=>IMG_RE.test(f.name));
   e.target.value="";
   const items=files.map(f=>{const p=f.webkitRelativePath||f.name;
     return{path:p,rootName:p.split("/")[0]||"フォルダー",name:f.name,blob:f}});
-  await importItems(items)};
-$("zipInput").onchange=async e=>{
+  enqueueImport(()=>importItems(items))};
+$("zipInput").onchange=e=>{
   const files=[...e.target.files];e.target.value="";
-  let all=[];
-  for(const f of files){
-    showProgress("展開中："+f.name,0,1);
-    try{all=all.concat(await unzipImages(f))}
-    catch(err){console.error(err);toast(f.name+" の展開に失敗しました")}}
-  hideProgress();
-  await importItems(all)};
+  enqueueImport(async()=>{
+    let all=[];
+    for(const f of files){
+      showProgress("取り込み中… ZIPを展開しています（"+f.name+"）",0,1);
+      try{all=all.concat(await unzipImages(f))}
+      catch(err){console.error(err);toast(f.name+" の展開に失敗しました")}
+      await yieldUi()}
+    await importItems(all)})};
 
 /* ---------- drag & drop ---------- */
 async function entryItems(entry,path){
@@ -597,15 +723,17 @@ async function entryItems(entry,path){
     return out}
   return[]}
 window.addEventListener("dragover",e=>e.preventDefault());
-window.addEventListener("drop",async e=>{e.preventDefault();
-  let items=[];
-  for(const it of e.dataTransfer.items){
-    const en=it.webkitGetAsEntry&&it.webkitGetAsEntry();
-    if(en)items=items.concat(await entryItems(en,""))}
-  if(!items.length){const files=[...e.dataTransfer.files];
-    for(const f of files){if(/\.(zip|cbz)$/i.test(f.name))items=items.concat(await unzipImages(f));
-      else if(IMG_RE.test(f.name))items.push({path:f.name,rootName:"取り込み",name:f.name,blob:f})}}
-  await importItems(items)});
+window.addEventListener("drop",e=>{e.preventDefault();
+  const items0=[...e.dataTransfer.items],files0=[...e.dataTransfer.files];
+  enqueueImport(async()=>{
+    let items=[];
+    for(const it of items0){
+      const en=it.webkitGetAsEntry&&it.webkitGetAsEntry();
+      if(en)items=items.concat(await entryItems(en,""))}
+    if(!items.length){
+      for(const f of files0){if(/\.(zip|cbz)$/i.test(f.name))items=items.concat(await unzipImages(f));
+        else if(IMG_RE.test(f.name))items.push({path:f.name,rootName:"取り込み",name:f.name,blob:f})}}
+    await importItems(items)})});
 
 /* ---------- ZIP (store / deflate, no CDN) ---------- */
 async function unzipImages(file){
@@ -955,38 +1083,11 @@ function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hid
 function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   clearTimeout(uiTimer)}
 function openViewer(i){
-  view="viewer";pushNav();
+  view="viewer";pushNav({t:"viewer"});
   $("vtitle").textContent=curAlbum?curAlbum.name:"";
   viewer.classList.add("on");refreshViewerW();hideUI();updateGridNav();
   buildTrack();setIdx(i,false)}
-function closeViewer(fromPop){
-  view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();
-  dy=0;dx=0;paintTrack(); /* reset swipe-down offset once hidden */
-  if(curAlbum)openAlbumRefresh()}
-async function openAlbumRefresh(){ /* refresh grid highlight without pushing history */
-  const al=curAlbum;if(!al)return;
-  view="album";
-  $("title").textContent=al.name;$("backBtn").style.display="";
-  $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
-  $("deleteAlbumBtn").style.display="";
-  curImages=await albumMeta(al.id);
-  const c=$("content");c.innerHTML="";
-  const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
-  const lastId=localStorage.getItem("ir-last-"+al.id);
-  const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){
-    const cell=e.target,im=cell.querySelector("img");
-    if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
-    io.unobserve(cell)}}},{rootMargin:"400px"});
-  curImages.forEach((img,i)=>{
-    const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
-    if(img.id===lastId)cell.classList.add("last");
-    cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
-    cell.onclick=()=>openViewer(i);
-    grid.appendChild(cell);io.observe(cell)});
-  applyCols();updateGridNav();
-  const lastCell=grid.querySelector(".cell.last");
-  if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
-
+function closeViewer(fromPop){goBack()}
 $("pagePill").onclick=e=>{e.stopPropagation();
   const v=prompt("ページ番号",String((units[unitIdx]||[0])[0]+1));
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
@@ -1072,11 +1173,11 @@ document.addEventListener("keydown",e=>{
   else if(e.key==="Escape")goBack()});
 
 /* ---------- settings ---------- */
-$("menuBtn").onclick=()=>$("settings").classList.toggle("on");
-$("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on")};
+$("menuBtn").onclick=()=>{$("settings").classList.toggle("on");requestAnimationFrame(updateSegThumbs)};
+$("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on");requestAnimationFrame(updateSegThumbs)};
 $("settings").addEventListener("click",e=>{
   if(e.target===$("settings"))$("settings").classList.remove("on")});
-document.querySelectorAll(".seg button").forEach(b=>{
+document.querySelectorAll("#settings .seg button").forEach(b=>{
   b.onclick=async()=>{
     const k=b.dataset.k,v=b.dataset.v;
     if(k==="dir"){dirMode=v;localStorage.setItem("ir-dir",v);applyDir();updateGridNav();
@@ -1090,12 +1191,18 @@ document.querySelectorAll(".seg button").forEach(b=>{
     else if(k==="fit"){fitMode=v;localStorage.setItem("ir-fit",v);applyFit()}
     else if(k==="bg"){bgMode=v;localStorage.setItem("ir-bg",v);applyBg()}
     else if(k==="cols"){colsMode=v;localStorage.setItem("ir-cols",v);applyCols()}
+    else if(k==="albumSort"){albumSortMode=v;localStorage.setItem("ir-album-sort",v);
+      paintAlbumSortBtn();refreshSegs();
+      if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
+      else if(view==="home")showHome(true);
+      return}
     else if(k==="sort"){sortMode=v;localStorage.setItem("ir-sort",v);
       refreshSegs();
       if(view==="album")openAlbumRefresh();else if(view==="home")showHome(true);
       return}
     refreshSegs()}});
-refreshSegs();applySpreadLine();
+refreshSegs();applySpreadLine();paintAlbumSortBtn();
+window.addEventListener("resize",updateSegThumbs);
 
 /* ---------- service worker / auto update ---------- */
 let swReg=null;
@@ -1116,28 +1223,51 @@ $("updateBtn").onclick=async()=>{
     setTimeout(()=>toast("最新版です（"+VERSION+"）"),1200)}
   else toast("更新を確認できませんでした")};
 
-async function splitExistingAlbums(){
-  try{const albums=await getAll("albums");
-    for(const al of albums){
+async function migrateHierarchy(){
+  /* v36: turn the old flat albums into main/sub hierarchy using each
+     album's importKey path, and move any images whose folder differs
+     from their album into the proper sub-album */
+  try{
+    const albums=await getAll("albums");
+    const byKey=new Map(albums.map(a=>[a.importKey,a]));
+    const sorted=[...albums].sort((a,b)=>
+      (a.importKey||"").split("/").length-(b.importKey||"").split("/").length);
+    for(const al of sorted){
+      if(!al.importKey)continue;
+      const segs=al.importKey.split("/").filter(Boolean);
+      if(segs.length>1){
+        const parent=await ensureAlbumChain(segs.slice(0,-1),byKey,al.created);
+        if(al.parentId!==parent.id){al.parentId=parent.id;await put("albums",al)}}}
+    for(const al of [...byKey.values()]){
       const imgs=await tx("imagemeta","readonly",st=>reqP(st.index("albumId").getAll(al.id)));
       const groups=new Map();
       for(const im of imgs){if(!im.path)continue;
-        const g=groupKey(im.path,al.name);
-        if(g.key===al.importKey)continue;
-        if(!groups.has(g.key))groups.set(g.key,{name:g.name,imgs:[]});
-        groups.get(g.key).imgs.push(im)}
-      for(const [key,g] of groups){
-        const na={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
-        await put("albums",na);
-        await putMany("imagemeta",g.imgs.map(im=>({...im,albumId:na.id})));
+        const dirs=im.path.split("/").filter(Boolean).slice(0,-1);
+        if(!dirs.length)continue;
+        const key=dirs.join("/");
+        if(key===al.importKey)continue;
+        if(!groups.has(key))groups.set(key,{dirs,imgs:[]});
+        groups.get(key).imgs.push(im)}
+      for(const g of groups.values()){
+        const target=await ensureAlbumChain(g.dirs,byKey,al.created);
+        if(target.id===al.id)continue;
+        await putMany("imagemeta",g.imgs.map(im=>({...im,albumId:target.id})));
         const recs=await Promise.all(g.imgs.map(im=>getOne("images",im.id)));
-        await putMany("images",recs.filter(Boolean).map(r=>({...r,albumId:na.id})));
-        na.count=g.imgs.length;na.coverId=g.imgs[0]&&g.imgs[0].id;await put("albums",na)}
-      if(groups.size){const rest=imgs.filter(im=>!groups.has(groupKey(im.path||"",al.name).key)||groupKey(im.path||"",al.name).key===al.importKey);
-        if(!rest.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)));
-        else{al.count=rest.length;await put("albums",al)}}}
+        await putMany("images",recs.filter(Boolean).map(r=>({...r,albumId:target.id})));
+        target.count=await idxCount("images","albumId",target.id).catch(()=>target.count);
+        if(!target.coverId&&g.imgs[0])target.coverId=g.imgs[0].id;
+        await put("albums",target)}
+      if(groups.size){
+        al.count=await idxCount("images","albumId",al.id).catch(()=>al.count);
+        if(!al.count&&!childrenOf(al.id).length&&al.parentId){
+          /* emptied leaf with a parent: drop it; a main album that now
+             only holds subs stays as the container */
+          const kids=(await getAll("albums")).filter(a=>a.parentId===al.id);
+          if(!kids.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)));
+          else await put("albums",al)}
+        else await put("albums",al)}}
   }catch(e){console.error(e)}}
-splitExistingAlbums().then(()=>showHome(true)).then(()=>setTimeout(migrateDisplays,800));
+migrateHierarchy().then(()=>showHome(true));
 </script>
 </body>
 </html>
