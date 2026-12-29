@@ -71,11 +71,10 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 .page.offwin{visibility:hidden}
 .page{position:relative}
 /* spread seam: pages align to the inner edge so they touch with no gap.
-   The black-line setting opens a natural binding gap (~1.5% of width,
-   like the accidental gap the user liked) with a soft shadow. */
+   The black-line setting opens a plain black gap (~1.5% of width, like
+   the accidental gap the user liked). No shadow/gradient (v30). */
 .page.spread:not(.single){gap:0}
 body.spread-line .page.spread:not(.single){--seam:clamp(12px,1.5vw,16px);gap:var(--seam);background:#000}
-body.spread-line .page.spread:not(.single)::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:calc(var(--seam)*2.4);transform:translateX(-50%);pointer-events:none;z-index:2;background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.55) 38%,rgba(0,0,0,.92) 50%,rgba(0,0,0,.55) 62%,rgba(0,0,0,0))}
 .page.spread:not(.single) .slot:first-child{justify-content:flex-end}
 .page.spread:not(.single) .slot:last-child{justify-content:flex-start}
 .page.spread:not(.single) .slot:first-child img.fullImg{left:auto;right:0}
@@ -86,7 +85,8 @@ body.dir-right .page.spread:not(.single) .slot:first-child img.fullImg{left:0;ri
 body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;right:0}
 .page .slot{position:relative;flex:1 1 0;min-width:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .page img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none}
-.page img.fullImg{position:absolute;inset:0;margin:auto;opacity:0}
+.page img.fullImg{position:absolute;inset:0;margin:auto;opacity:0;transition:opacity .22s linear}
+.page img.fullImg.instant{transition:none}
 .page img.fullImg.on{opacity:1}
 .vbar{position:absolute;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(13,17,23,.88);color:#e6edf3;transition:opacity .25s}
 #vtop{top:0}#vbottom{bottom:0;justify-content:center}
@@ -158,7 +158,7 @@ body.album-view main{padding-bottom:84px}
 
 <script>
 "use strict";
-const VERSION="v29";
+const VERSION="v30";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -331,7 +331,7 @@ async function showHome(fromPop){
          const keys=await idxKeys("imagemeta","albumId",al.id).catch(()=>[]);
          if(!al.coverId&&keys.length)al.coverId=keys[0];
          put("albums",al).catch(()=>{})}
-       ct.textContent=al.count+" 枚"+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+       ct.textContent=al.count+" 枚"+dateStr;
        if(card._paintContBtn)card._paintContBtn();
        if(al.coverId)loadThumbInto({id:al.coverId},im);
        else{const meta=await albumMeta(al.id).catch(()=>[]);
@@ -341,7 +341,12 @@ async function showHome(fromPop){
     const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
     const ct=document.createElement("div");ct.className="count";
     const lv=localStorage.getItem("ir-lastview-"+al.id);
-    ct.textContent=(al.count!=null?al.count+" 枚":"")+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+    /* unread albums show the date they were added, not a last-viewed
+       date; once actually read, show last viewed instead (v30) */
+    const hasRead=!!localStorage.getItem("ir-last-"+al.id);
+    const dateStr=hasRead&&lv?" ・ 最終閲覧 "+fmtDate(lv)
+      :al.created?" ・ 追加日 "+fmtDate(al.created):"";
+    ct.textContent=(al.count!=null?al.count+" 枚":"")+dateStr;
     meta.append(nm,ct);card.append(th,meta);
     const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
     const cb=document.createElement("button");cb.className="contBtn";
@@ -557,6 +562,7 @@ let pointers=new Map(),dragging=false,startX=0,startY=0,lastX=0,lastT=0,vel=0,mo
 let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0,moveRaf=0;
 const pageEls=[];let units=[],unitIdx=0,effSpread=false;
 let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
+let trackX=0,animRaf=0,animating=false,animDoneCb=null,dragOffset0=0;
 function flushFullSwaps(){swapTimer=null;
   const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
   pis.forEach(pi=>applyFullToDomNow(pi))}
@@ -628,6 +634,7 @@ function preloadAllThumbs(){
   let i=0;
   const worker=async()=>{
     while(i<pages.length&&gen===cacheGen){
+      while(animating)await new Promise(r=>setTimeout(r,60));
       const pi=pages[i++];
       try{const url=await thumbUrl(curImages[pi]);
         if(!url||gen!==cacheGen)continue;
@@ -653,22 +660,24 @@ function scheduleBackgroundDecode(){
     decodeWorkers++;
     (async()=>{const gen=cacheGen;
       while(decodeQueue.length&&gen===cacheGen){
+        while(animating)await new Promise(r=>setTimeout(r,60));
         const pi=decodeQueue.shift();
         await decodeFull(pi);
         applyFullToDom(pi);
         await new Promise(r=>setTimeout(r,0))}
       decodeWorkers--})()}}
-function applyFullToDomNow(pi){
+function applyFullToDomNow(pi,instant){
   const dc=decodedCache.get(pi);if(!dc)return;
   const fu=track.querySelector('.fullImg[data-page="'+pi+'"]');
-  if(fu&&!fu.classList.contains("on")){fu.src=dc.src;fu.classList.add("on")}}
+  if(fu&&!fu.classList.contains("on")){
+    if(instant)fu.classList.add("instant");
+    fu.src=dc.src;fu.classList.add("on");
+    if(instant)requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}}
 function applyFullToDom(pi){
-  /* swapping thumb->full mid-slide forces a repaint of a huge image and
-     makes the slide stutter; hold swaps until the slide settles */
-  const wait=animUntil-performance.now();
-  if(wait>0){pendingFullSwaps.add(pi);
-    if(!swapTimer)swapTimer=setTimeout(flushFullSwaps,wait+30);
-    return}
+  /* never swap thumb->full during a slide: it repaints a huge image and
+     the sharpening reads as a sudden pop the moment the page lands.
+     Hold every swap until the slide has fully settled, then crossfade. */
+  if(animating){pendingFullSwaps.add(pi);return}
   applyFullToDomNow(pi)}
 function ensureUnit(u){
   const pg=pageEls[u];if(!pg)return;
@@ -687,27 +696,62 @@ function ensureUnit(u){
 function paintWindow(){
   /* only units near the current one are painted; the rest of the huge
      track is visibility:hidden so the compositor moves a small layer */
-  pageEls.forEach((pg,u)=>pg.classList.toggle("offwin",Math.abs(u-unitIdx)>3))}
+  pageEls.forEach((pg,u)=>pg.classList.toggle("offwin",Math.abs(u-unitIdx)>4))}
 function updateWindow(){
   paintWindow();
   pageEls.forEach((pg,u)=>{
     if(Math.abs(u-unitIdx)<=10)ensureUnit(u)});
   scheduleBackgroundDecode()}
 function updateWindowSoon(){
-  /* heavy ensure/decode scheduling runs after the slide, not during it */
+  /* ALL heavy work (ensure/decode scheduling, thumb/full swaps) runs
+     after the slide settles, never during it. The only thing done up
+     front is widening the painted window so the incoming page is
+     already rendered before the first animation frame. */
   paintWindow();
-  [unitIdx-1,unitIdx,unitIdx+1].forEach(u=>{if(pageEls[u])ensureUnit(u)});
   clearTimeout(windowTimer);
   const wait=Math.max(0,animUntil-performance.now());
   windowTimer=setTimeout(updateWindow,wait+40)}
-function renderTrack(anim){
-  const w=viewer.clientWidth;
-  track.style.transition=anim?"transform .34s cubic-bezier(.22,.61,.36,1)":"none";
-  if(anim)animUntil=performance.now()+340;
-  const base=dirMode==="right"?unitIdx*w:-unitIdx*w;
-  track.style.transform="translate3d("+(base+dx)+"px,"+dy+"px,0)";
+/* Slide animation engine (v30): JS rAF instead of a CSS transition so
+   the snap continues from the finger's exact position/velocity and
+   eases out long and smooth, LINE-manga style. Nothing else (image
+   swaps, preload, position save) runs while it is moving. */
+function baseX(u){const w=viewer.clientWidth;
+  return dirMode==="right"?(u??unitIdx)*w:-(u??unitIdx)*w}
+function paintTrack(){
+  track.style.transform="translate3d("+trackX+"px,"+dy+"px,0)"}
+function updatePill(){
   const u=units[unitIdx]||[0];
   $("pagePill").textContent=(u.length>1?(u[0]+1)+"–"+(u[u.length-1]+1):(u[0]+1))+" / "+curImages.length}
+function cancelAnim(){if(animRaf)cancelAnimationFrame(animRaf);
+  animRaf=0;animating=false;animDoneCb=null}
+function animateTo(target,onDone){
+  cancelAnim();
+  const from=trackX,dist=target-from,w=viewer.clientWidth||1;
+  if(Math.abs(dist)<0.5){trackX=target;paintTrack();
+    if(onDone)onDone();return}
+  /* ~350-450ms: full-page turns get the long gentle settle, short
+     snap-backs a little less, fast flicks land sooner */
+  let dur=350+100*Math.min(1,Math.abs(dist)/w);
+  if(Math.abs(vel)>0.8)dur=Math.min(dur,370);
+  else if(Math.abs(vel)>0.45)dur=Math.min(dur,400);
+  animating=true;animDoneCb=onDone||null;
+  animUntil=performance.now()+dur;
+  vel=0; /* consumed: a later tap/key turn must not inherit flick speed */
+  const t0=performance.now(),dyFrom=dy;
+  const step=now=>{
+    const t=Math.min(1,(now-t0)/dur);
+    const e=1-Math.pow(1-t,4); /* easeOutQuart: fast start, long soft landing */
+    trackX=from+dist*e;dy=dyFrom*(1-e);paintTrack();
+    if(t<1){animRaf=requestAnimationFrame(step);return}
+    animRaf=0;animating=false;trackX=target;dy=0;paintTrack();
+    const cb=animDoneCb;animDoneCb=null;
+    flushFullSwaps();
+    if(cb)cb()};
+  animRaf=requestAnimationFrame(step)}
+function renderTrack(anim){
+  updatePill();
+  if(anim){animateTo(baseX()+dx)}
+  else{cancelAnim();trackX=baseX()+dx;paintTrack()}}
 function applyZoom(){
   const pg=pageEls[unitIdx];if(!pg)return;
   pg.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")"}
@@ -715,14 +759,27 @@ function resetZoom(){scale=1;panX=0;panY=0;
   pageEls.forEach(pg=>pg.style.transform="")}
 function setUnit(n,anim){
   unitIdx=Math.max(0,Math.min(units.length-1,n));
-  dx=0;dy=0;resetZoom();renderTrack(anim);updateWindowSoon();
+  dx=0;dy=0;resetZoom();updatePill();
+  /* before the first animation frame: make sure the incoming page (and
+     its neighbours) are painted and, if already decoded, showing the
+     full image -- so nothing changes appearance during or after the
+     slide, and no frame is ever dark */
+  paintWindow();
+  [unitIdx-1,unitIdx,unitIdx+1].forEach(u=>{
+    if(units[u])units[u].forEach(pi=>{
+      const th=track.querySelector('.thumbImg[data-page="'+pi+'"]');
+      const tc=thumbImgCache.get(pi);
+      if(th&&tc&&!th.src)th.src=tc.src;
+      applyFullToDomNow(pi,true)})});
   const u=units[unitIdx];
-  if(curAlbum&&u&&curImages[u[0]]){
-    const alId=curAlbum.id,imgId=curImages[u[0]].id,pi=u[0];
-    setTimeout(()=>{localStorage.setItem("ir-last-"+alId,imgId);
-      localStorage.setItem("ir-lastidx-"+alId,String(pi));
-      localStorage.setItem("ir-lastview-"+alId,String(Date.now()))},
-      anim?360:0)}}
+  const after=()=>{
+    updateWindow();
+    if(curAlbum&&u&&curImages[u[0]]){
+      localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
+      localStorage.setItem("ir-lastidx-"+curAlbum.id,String(u[0]));
+      localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}};
+  if(anim)animateTo(baseX(),after);
+  else{cancelAnim();trackX=baseX();paintTrack();after()}}
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
   setUnit(u<0?0:u,anim)}
@@ -772,7 +829,9 @@ viewer.addEventListener("pointerdown",e=>{
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===1){dragging=true;moved=false;paintWindow();
-    startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=0;dy=0;vel=0;lastT=performance.now()}
+    cancelAnim(); /* grabbing mid-slide keeps the exact current offset */
+    dragOffset0=trackX-baseX();
+    startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=dragOffset0;dy=0;vel=0;lastT=performance.now()}
   else if(pointers.size===2){
     const p=[...pointers.values()];
     pinchDist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);pinchScale=scale;moved=true}});
@@ -789,12 +848,14 @@ viewer.addEventListener("pointermove",e=>{
   const mx=e.clientX-startX,my=e.clientY-startY;
   if(Math.abs(mx)>8||Math.abs(my)>8)moved=true;
   const now=performance.now();
-  vel=(e.clientX-lastX)/Math.max(1,now-lastT);lastX=e.clientX;lastT=now;
+  vel=vel*0.65+((e.clientX-lastX)/Math.max(1,now-lastT))*0.35;
+  lastX=e.clientX;lastT=now;
   if(scale>1){panX+=e.clientX-prevX;panY+=e.clientY-prevY;prevX=e.clientX;prevY=e.clientY;applyZoom();return}
   prevX=e.clientX;prevY=e.clientY;
-  dx=mx;dy=0;
-  const atStart=dirMode==="right"?dx<0:dx>0, atEnd=dirMode==="right"?dx>0:dx<0;
-  if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))dx*=0.35; /* edge resistance */
+  dx=dragOffset0+mx;dy=0;
+  const atStart=dirMode==="right"?mx<0:mx>0, atEnd=dirMode==="right"?mx>0:mx<0;
+  if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))
+    dx=dragOffset0+mx*0.35; /* edge resistance */
   if(my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
   if(!moveRaf)moveRaf=requestAnimationFrame(()=>{moveRaf=0;renderTrack(false)})});
 function endPointer(e){
@@ -808,8 +869,9 @@ function endPointer(e){
     const x=e.clientX;
     if(x<w*0.3)setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
     else if(x>w*0.7)setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
-    else $("vtop").classList.contains("hidden")?showUI():hideUI();
-    dx=0;dy=0;renderTrack(true);return}
+    else{$("vtop").classList.contains("hidden")?showUI():hideUI();
+      dx=0;dy=0;renderTrack(true)}
+    return}
   const my=e.clientY-startY,mx=e.clientX-startX;
   if(my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
   const fwd=dirMode==="right"?(dx>w*0.18||vel>0.45):(dx<-w*0.18||vel<-0.45);
