@@ -131,11 +131,19 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
 #pagePill.hidden{opacity:0;pointer-events:none}
 #viewer{height:100dvh}
-#gridHomeBtn{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:none;padding:14px 36px;min-height:56px;min-width:min(340px,88vw);touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;border-radius:16px;background:rgba(31,111,235,.92);border:1px solid #1f6feb;color:#fff;font-size:16px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.45)}
-#gridHomeBtn::after{content:"";position:absolute;inset:-8px}
-#gridHomeBtn:active{background:#2f81f7}
-#gridHomeBtn.on{display:block}
-body.album-view main{padding-bottom:88px}
+/* v44: album navigation bar - up one level / home / prev / next album
+   are separate buttons (the old single button said "home" but only
+   went up one level) */
+#gridNav{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:none;gap:8px;width:min(560px,94vw);padding:8px;border-radius:16px;background:rgba(22,27,34,.94);border:1px solid #30363d;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+#gridNav.on{display:flex}
+#gridNav button{flex:1 1 0;min-width:0;min-height:52px;padding:6px 2px;font-size:13px;white-space:nowrap;font-weight:600;line-height:1.25;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;border-radius:12px;background:#21262d;border:1px solid #30363d;color:#e6edf3}
+#gridNav button:active{background:#30363d}
+#gridNav #gridHomeBtn{background:rgba(31,111,235,.92);border-color:#1f6feb;color:#fff}
+#gridNav #gridHomeBtn:active{background:#2f81f7}
+#gridNav button:disabled{opacity:.38;cursor:default}
+body.album-view main{padding-bottom:104px}
+body.album-view #progress,body.album-view #delProgress{bottom:calc(96px + env(safe-area-inset-bottom))}
+body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 #toast{pointer-events:none;position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -186,7 +194,12 @@ body.album-view main{padding-bottom:88px}
   <div class="bar"><i id="delProgBar"></i></div>
   <div class="sub"><span id="delProgCount"></span><span id="delProgPct"></span></div>
 </div></div>
-<button id="gridHomeBtn">← ホームへ戻る</button>
+<nav id="gridNav" aria-label="アルバム移動">
+  <button id="gridUpBtn">← 戻る</button>
+  <button id="gridHomeBtn">ホーム</button>
+  <button id="gridPrevBtn">前のアルバム</button>
+  <button id="gridNextBtn">次のアルバム</button>
+</nav>
 <div id="viewer">
   <div id="track"></div>
   <div class="vbar hidden" id="vtop">
@@ -199,7 +212,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v43";
+const VERSION="v44";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -308,18 +321,25 @@ async function deleteAlbum(albumId){
 /* ---------- state / navigation ---------- */
 let view="home",curAlbum=null,curImages=[],albumList=[];
 let navStack=[{t:"home"}];
+history.replaceState({d:1},"");
 function pushNav(entry){navStack.push(entry);history.pushState({d:navStack.length},"")}
-window.addEventListener("popstate",async()=>{
-  if(navStack.length>1)navStack.pop();
+window.addEventListener("popstate",async e=>{
+  /* sync to the history depth so jumping straight home from a deep
+     album (history.go(-n)) unwinds the whole stack at once */
+  const target=Math.max(1,Math.min(navStack.length,(e.state&&e.state.d)||navStack.length-1));
+  navStack.length=target;
   const top=navStack[navStack.length-1];
-  if(view==="viewer"){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
+  if(view==="viewer"&&top.t!=="viewer"){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
   if(top.t==="album"){
     if(!albumList.length)await loadAlbums();
     const al=albumList.find(a=>a.id===top.id)||curAlbum;
     if(al){await renderAlbum(al,{keepUrls:true});return}}
   showHome(true)});
 function goBack(){if(navStack.length>1)history.back()}
-$("backBtn").onclick=goBack;$("vBack").onclick=e=>{e.stopPropagation();goBack()};
+function goHome(){
+  if(navStack.length>1)history.go(-(navStack.length-1));
+  else showHome(true)}
+$("backBtn").onclick=()=>{selectMode=false;selected.clear();goBack()};$("vBack").onclick=e=>{e.stopPropagation();goBack()};
 async function loadAlbums(){
   albumList=await getAll("albums");
   albumList.sort(albumSortMode==="added"
@@ -401,31 +421,41 @@ function thumbUrl(meta){
   return thumbCache.get(meta.id)}
 
 let selectMode=false,selected=new Set(),deleting=false;
+function selectableAlbums(){
+  return view==="album"&&curAlbum?childrenOf(curAlbum.id)
+    :albumList.filter(a=>!a.parentId)}
 function fmtDate(t){if(!t)return"";const d=new Date(+t);
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function updateSelBar(){
   $("selbar").classList.toggle("on",selectMode);
   document.body.classList.toggle("selecting",selectMode);
-  $("bulkBtn").style.display=selectMode?"none":"";
+  const scope=selectableAlbums();
+  $("bulkBtn").style.display=selectMode||!scope.length?"none":"";
+  /* hide "delete this album" while bulk-selecting the albums inside
+     it, so the two deletions cannot be confused */
+  $("deleteAlbumBtn").style.display=view==="album"&&!selectMode?"":"none";
   $("selCount").textContent=selected.size+" 件選択中";
   $("selDelete").textContent="選択した"+selected.size+"件を削除";
-  const tops=albumList.filter(a=>!a.parentId);
-  const allSel=tops.length>0&&tops.every(a=>selected.has(a.id));
+  const allSel=scope.length>0&&scope.every(a=>selected.has(a.id));
   $("selAll").textContent=allSel?"全部解除":"全部選択";
-  $("selAll").disabled=deleting||!tops.length;
+  $("selAll").disabled=deleting||!scope.length;
   $("selDelete").disabled=deleting||!selected.size;
   $("selCancel").disabled=deleting}
-$("bulkBtn").onclick=async()=>{await loadAlbums();selectMode=true;selected.clear();showHome(true)};
+$("bulkBtn").onclick=async()=>{await loadAlbums();selectMode=true;selected.clear();
+  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else showHome(true)};
 $("selAll").onclick=()=>{
   if(deleting)return;
-  const tops=albumList.filter(a=>!a.parentId);
-  const allSel=tops.length>0&&tops.every(a=>selected.has(a.id));
+  const scope=selectableAlbums();
+  const allSel=scope.length>0&&scope.every(a=>selected.has(a.id));
   if(allSel)selected.clear();
-  else tops.forEach(a=>selected.add(a.id));
+  else scope.forEach(a=>selected.add(a.id));
   document.querySelectorAll(".card[data-album-id]").forEach(card=>
     card.classList.toggle("sel",selected.has(card.dataset.albumId)));
   updateSelBar()};
-$("selCancel").onclick=()=>{if(deleting)return;selectMode=false;selected.clear();showHome(true)};
+$("selCancel").onclick=()=>{if(deleting)return;selectMode=false;selected.clear();
+  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else showHome(true)};
 function paintDelProgress(done,total){
   $("delProgress").classList.add("on");
   $("delProgLabel").textContent="削除中… "+done+" / "+total+" 件";
@@ -449,7 +479,8 @@ $("selDelete").onclick=async()=>{
   deleting=false;
   $("delProgress").classList.remove("on");
   selectMode=false;selected.clear();
-  await showHome(true);
+  if(view==="album"&&curAlbum)await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else await showHome(true);
   toast(failed?done+"件削除しました（"+failed+"件失敗）":done+"件削除しました",4500)};
 
 function buildAlbumCard(al){
@@ -467,8 +498,9 @@ function buildAlbumCard(al){
   const dateStr=hasRead&&lv?" ・ 最終閲覧 "+fmtDate(lv)
     :al.created?" ・ 追加日 "+fmtDate(al.created):"";
   const subN=childrenOf(al.id).length;
-  const paintCount=()=>{ct.textContent=totalCount(al)+" 枚"+
-    (subN?" ・ サブ "+subN:"")+dateStr};
+  const paintCount=()=>{ct.innerHTML=totalCount(al)+" 枚"+
+    (subN?" ・ 中のアルバム "+subN:"")+
+    (dateStr?"<br>"+dateStr.replace(/^ ・ /,""):"")};
   paintCount();
   meta.append(nm,ct);card.append(th,meta);
   const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
@@ -489,7 +521,7 @@ function buildAlbumCard(al){
   ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
   const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
   db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
-    if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（サブアルバムも削除されます）":"")))return;
+    if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（中のアルバムも削除されます）":"")))return;
     await deleteAlbum(al.id);toast("削除しました");
     if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
     else showHome(true)};
@@ -526,6 +558,7 @@ async function showHome(fromPop){
   await loadAlbums();
   const tops=albumList.filter(a=>!a.parentId);
   const c=$("content");c.innerHTML="";
+  updateSelBar();
   if(!tops.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
   const frag=document.createDocumentFragment();
@@ -551,18 +584,17 @@ async function renderAlbum(al,opts){
   const fresh=albumList.find(a=>a.id===al.id);if(fresh)al=fresh,curAlbum=al;
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";
-  $("bulkBtn").style.display="none";$("albumSortSeg").style.display="flex";
-  document.body.classList.remove("selecting");
+  $("albumSortSeg").style.display="flex";
   $("deleteAlbumBtn").style.display="";
-  $("selbar").classList.remove("on");
   paintAlbumSortBtn();
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
   curImages=await albumMeta(al.id);
   const kids=childrenOf(al.id);
+  updateSelBar(); /* bulk-delete button + selbar for the inner albums */
   const c=$("content");c.innerHTML="";
   if(kids.length){
     const h=document.createElement("div");h.className="subhead";
-    h.textContent="サブアルバム";c.appendChild(h);
+    h.textContent="中のアルバム";c.appendChild(h);
     const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
     const frag=document.createDocumentFragment();
     for(const k of kids)frag.appendChild(buildAlbumCard(k));
@@ -592,20 +624,52 @@ async function renderAlbum(al,opts){
 async function openAlbumRefresh(){
   if(curAlbum)await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true})}
 
-/* ---------- album grid: home button ---------- */
+/* ---------- album grid: navigation bar ---------- */
+function siblingAlbum(delta){
+  if(!curAlbum)return null;
+  const sibs=albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null));
+  const i=sibs.findIndex(a=>a.id===curAlbum.id);
+  return i<0?null:(sibs[i+delta]||null)}
 function updateGridNav(){
   const on=view==="album";
   document.body.classList.toggle("album-view",on);
-  $("gridHomeBtn").classList.toggle("on",on)}
-let homeBtnAt=0;
-function homeBtnTap(e){e.preventDefault();e.stopPropagation();
-  const now=performance.now();if(now-homeBtnAt<600)return;homeBtnAt=now;goBack()}
-$("gridHomeBtn").addEventListener("pointerdown",homeBtnTap);
-$("gridHomeBtn").addEventListener("click",homeBtnTap);
+  $("gridNav").classList.toggle("on",on);
+  if(on){
+    const prev=siblingAlbum(-1),next=siblingAlbum(1);
+    $("gridPrevBtn").disabled=!prev;
+    $("gridNextBtn").disabled=!next;
+    $("gridPrevBtn").title=prev?prev.name:"";
+    $("gridNextBtn").title=next?next.name:""}}
+async function goSibling(delta){
+  const target=siblingAlbum(delta);
+  if(!target||deleting)return;
+  selectMode=false;selected.clear();
+  /* replace the current history entry: prev/next is a sideways move,
+     so "戻る" still goes up one level, not to the previous sibling */
+  navStack[navStack.length-1]={t:"album",id:target.id};
+  history.replaceState({d:navStack.length},"");
+  revokeUrls();window.scrollTo(0,0);
+  await renderAlbum(target)}
+const gridNavAt={};
+function gridNavTap(fn){return e=>{e.preventDefault();e.stopPropagation();
+  if(e.currentTarget.disabled||deleting)return;
+  /* pointerdown already fired for this tap; ignore its click twin,
+     but let other buttons (or a deliberate second tap) through */
+  const now=performance.now(),id=e.currentTarget.id;
+  if(now-(gridNavAt[id]||0)<300)return;gridNavAt[id]=now;fn()}}
+for(const [id,fn] of [
+  ["gridUpBtn",()=>{selectMode=false;selected.clear();goBack()}],
+  ["gridHomeBtn",()=>{selectMode=false;selected.clear();goHome()}],
+  ["gridPrevBtn",()=>goSibling(-1)],
+  ["gridNextBtn",()=>goSibling(1)]]){
+  $(id).addEventListener("pointerdown",gridNavTap(fn));
+  $(id).addEventListener("click",gridNavTap(fn))}
 
 $("deleteAlbumBtn").onclick=async()=>{
   if(!curAlbum)return;
-  if(!confirm("「"+curAlbum.name+"」を削除しますか？"))return;
+  if(!confirm("「"+curAlbum.name+"」を削除しますか？"+
+    (childrenOf(curAlbum.id).length?"（中のアルバムも削除されます）":"")))return;
+  selectMode=false;selected.clear();
   await deleteAlbum(curAlbum.id);toast("削除しました");goBack()};
 
 /* ---------- import ---------- */
