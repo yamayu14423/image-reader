@@ -66,13 +66,16 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
 #viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #viewer.on{display:block}
-#track{display:flex;height:100%;will-change:transform}
-.page{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#track{display:flex;height:100%;will-change:transform;transform:translate3d(0,0,0);backface-visibility:hidden}
+.page{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;contain:layout paint}
+.page.offwin{visibility:hidden}
 .page{position:relative}
 /* spread seam: pages align to the inner edge so they touch with no gap.
-   The black-line setting adds a real 2px gap at the seam instead. */
+   The black-line setting opens a natural binding gap (~1.5% of width,
+   like the accidental gap the user liked) with a soft shadow. */
 .page.spread:not(.single){gap:0}
-body.spread-line .page.spread:not(.single){gap:2px;background:#000}
+body.spread-line .page.spread:not(.single){--seam:clamp(12px,1.5vw,16px);gap:var(--seam);background:#000}
+body.spread-line .page.spread:not(.single)::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:calc(var(--seam)*2.4);transform:translateX(-50%);pointer-events:none;z-index:2;background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.55) 38%,rgba(0,0,0,.92) 50%,rgba(0,0,0,.55) 62%,rgba(0,0,0,0))}
 .page.spread:not(.single) .slot:first-child{justify-content:flex-end}
 .page.spread:not(.single) .slot:last-child{justify-content:flex-start}
 .page.spread:not(.single) .slot:first-child img.fullImg{left:auto;right:0}
@@ -155,7 +158,7 @@ body.album-view main{padding-bottom:84px}
 
 <script>
 "use strict";
-const VERSION="v28";
+const VERSION="v29";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -329,6 +332,7 @@ async function showHome(fromPop){
          if(!al.coverId&&keys.length)al.coverId=keys[0];
          put("albums",al).catch(()=>{})}
        ct.textContent=al.count+" 枚"+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+       if(card._paintContBtn)card._paintContBtn();
        if(al.coverId)loadThumbInto({id:al.coverId},im);
        else{const meta=await albumMeta(al.id).catch(()=>[]);
          if(meta.length){al.coverId=meta[0].id;al.count=meta.length;
@@ -340,12 +344,17 @@ async function showHome(fromPop){
     ct.textContent=(al.count!=null?al.count+" 枚":"")+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
     meta.append(nm,ct);card.append(th,meta);
     const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
-    if(lastIdx>0&&al.count&&lastIdx<al.count){
-      const cb=document.createElement("button");cb.className="contBtn";
-      cb.innerHTML="<span>続きから開く</span><span>（"+(lastIdx+1)+" / "+al.count+"）</span>";
-      cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
-        await openAlbum(al);openViewer(lastIdx)};
-      card.appendChild(cb)}
+    const cb=document.createElement("button");cb.className="contBtn";
+    const paintContBtn=()=>{
+      const resume=lastIdx>0&&al.count&&lastIdx<al.count;
+      cb.style.display=al.count===0?"none":"";
+      cb.innerHTML="<span>"+(resume?"続きから開く":"最初から開く")+"</span><span>（"+
+        (resume?lastIdx+1:1)+" / "+(al.count!=null?al.count:"…")+"）</span>"};
+    paintContBtn();card._paintContBtn=paintContBtn;
+    cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
+      await openAlbum(al);
+      openViewer(lastIdx>0&&al.count&&lastIdx<al.count?lastIdx:0)};
+    card.appendChild(cb)
     const btns=document.createElement("div");btns.className="btns";
     const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
     ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
@@ -545,8 +554,12 @@ async function unzipImages(file){
 const viewer=$("viewer"),track=$("track");
 let idx=0,dx=0,dy=0,scale=1,panX=0,panY=0;
 let pointers=new Map(),dragging=false,startX=0,startY=0,lastX=0,lastT=0,vel=0,moved=false;
-let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0;
+let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0,moveRaf=0;
 const pageEls=[];let units=[],unitIdx=0,effSpread=false;
+let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
+function flushFullSwaps(){swapTimer=null;
+  const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
+  pis.forEach(pi=>applyFullToDomNow(pi))}
 function buildUnits(){
   effSpread=spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
   units=[];
@@ -645,10 +658,18 @@ function scheduleBackgroundDecode(){
         applyFullToDom(pi);
         await new Promise(r=>setTimeout(r,0))}
       decodeWorkers--})()}}
-function applyFullToDom(pi){
+function applyFullToDomNow(pi){
   const dc=decodedCache.get(pi);if(!dc)return;
   const fu=track.querySelector('.fullImg[data-page="'+pi+'"]');
   if(fu&&!fu.classList.contains("on")){fu.src=dc.src;fu.classList.add("on")}}
+function applyFullToDom(pi){
+  /* swapping thumb->full mid-slide forces a repaint of a huge image and
+     makes the slide stutter; hold swaps until the slide settles */
+  const wait=animUntil-performance.now();
+  if(wait>0){pendingFullSwaps.add(pi);
+    if(!swapTimer)swapTimer=setTimeout(flushFullSwaps,wait+30);
+    return}
+  applyFullToDomNow(pi)}
 function ensureUnit(u){
   const pg=pageEls[u];if(!pg)return;
   const slots=[...pg.querySelectorAll(".slot")];
@@ -663,18 +684,28 @@ function ensureUnit(u){
   if(pis.every(pi=>decodedCache.has(pi))){pis.forEach(applyFullToDom);return}
   Promise.all(pis.map(pi=>decodeFull(pi).catch(()=>null)))
     .then(()=>{if(pageEls[u]===pg)pis.forEach(applyFullToDom)})}
+function paintWindow(){
+  /* only units near the current one are painted; the rest of the huge
+     track is visibility:hidden so the compositor moves a small layer */
+  pageEls.forEach((pg,u)=>pg.classList.toggle("offwin",Math.abs(u-unitIdx)>3))}
 function updateWindow(){
-  /* paint thumbnails + decoded fulls for a wide window synchronously,
-     ensure +-6 units fully, and keep decoding ahead in background.
-     Nothing is ever unpainted, so returning to a page is instant. */
+  paintWindow();
   pageEls.forEach((pg,u)=>{
     if(Math.abs(u-unitIdx)<=10)ensureUnit(u)});
   scheduleBackgroundDecode()}
+function updateWindowSoon(){
+  /* heavy ensure/decode scheduling runs after the slide, not during it */
+  paintWindow();
+  [unitIdx-1,unitIdx,unitIdx+1].forEach(u=>{if(pageEls[u])ensureUnit(u)});
+  clearTimeout(windowTimer);
+  const wait=Math.max(0,animUntil-performance.now());
+  windowTimer=setTimeout(updateWindow,wait+40)}
 function renderTrack(anim){
   const w=viewer.clientWidth;
-  track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
+  track.style.transition=anim?"transform .34s cubic-bezier(.22,.61,.36,1)":"none";
+  if(anim)animUntil=performance.now()+340;
   const base=dirMode==="right"?unitIdx*w:-unitIdx*w;
-  track.style.transform="translate("+(base+dx)+"px,"+dy+"px)";
+  track.style.transform="translate3d("+(base+dx)+"px,"+dy+"px,0)";
   const u=units[unitIdx]||[0];
   $("pagePill").textContent=(u.length>1?(u[0]+1)+"–"+(u[u.length-1]+1):(u[0]+1))+" / "+curImages.length}
 function applyZoom(){
@@ -684,12 +715,14 @@ function resetZoom(){scale=1;panX=0;panY=0;
   pageEls.forEach(pg=>pg.style.transform="")}
 function setUnit(n,anim){
   unitIdx=Math.max(0,Math.min(units.length-1,n));
-  dx=0;dy=0;resetZoom();updateWindow();renderTrack(anim);
+  dx=0;dy=0;resetZoom();renderTrack(anim);updateWindowSoon();
   const u=units[unitIdx];
   if(curAlbum&&u&&curImages[u[0]]){
-    localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
-    localStorage.setItem("ir-lastidx-"+curAlbum.id,String(u[0]));
-    localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}}
+    const alId=curAlbum.id,imgId=curImages[u[0]].id,pi=u[0];
+    setTimeout(()=>{localStorage.setItem("ir-last-"+alId,imgId);
+      localStorage.setItem("ir-lastidx-"+alId,String(pi));
+      localStorage.setItem("ir-lastview-"+alId,String(Date.now()))},
+      anim?360:0)}}
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
   setUnit(u<0?0:u,anim)}
@@ -738,7 +771,7 @@ viewer.addEventListener("pointerdown",e=>{
   if(e.target.closest(".vbar"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===1){dragging=true;moved=false;updateWindow();
+  if(pointers.size===1){dragging=true;moved=false;paintWindow();
     startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=0;dy=0;vel=0;lastT=performance.now()}
   else if(pointers.size===2){
     const p=[...pointers.values()];
@@ -763,7 +796,7 @@ viewer.addEventListener("pointermove",e=>{
   const atStart=dirMode==="right"?dx<0:dx>0, atEnd=dirMode==="right"?dx>0:dx<0;
   if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))dx*=0.35; /* edge resistance */
   if(my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
-  renderTrack(false)});
+  if(!moveRaf)moveRaf=requestAnimationFrame(()=>{moveRaf=0;renderTrack(false)})});
 function endPointer(e){
   if(!pointers.has(e.pointerId))return;
   pointers.delete(e.pointerId);
