@@ -59,6 +59,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #settings #settingsCloseBtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:0;margin:0;color:#e6edf3}
 #settings #settingsCloseBtn svg{width:20px;height:20px;display:block}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
+/* v42: label + current value on one line above each segment */
+#settings .setlabel{display:flex;justify-content:space-between;align-items:baseline;width:min(226px,100%);margin:0 0 6px}
+#settings .setlabel label{margin:0}
+#settings .setval{font-size:12px;font-weight:600;color:#4493f8;white-space:nowrap;margin-left:10px}
 /* iOS-style segmented control: a thumb slides sideways to the
    selected segment (settings + album sort) */
 .seg{position:relative;display:flex;align-items:stretch;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
@@ -161,15 +165,14 @@ body.album-view main{padding-bottom:88px}
 
 <div id="settings" aria-hidden="true"><div class="panel" id="settingsPanel">
 <button id="settingsCloseBtn" aria-label="設定を閉じる" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-<label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
-<label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
-<label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
-<label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
-<label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button></div>
-<label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
-<label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
-<label>アルバムの並び順</label><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
-<label>画像の並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
+<div class="setlabel"><label>ページの開き方</label><span class="setval" data-val-for="dir"></span></div><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
+<div class="setlabel"><label>見開き表示</label><span class="setval" data-val-for="spread"></span></div><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
+<div class="setlabel"><label>1枚目を見開きにする</label><span class="setval" data-val-for="firstSpread"></span></div><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
+<div class="setlabel"><label>見開きの真ん中に黒線</label><span class="setval" data-val-for="spreadLine"></span></div><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
+<div class="setlabel"><label>背景色</label><span class="setval" data-val-for="bg"></span></div><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
+<div class="setlabel"><label>グリッド列数</label><span class="setval" data-val-for="cols"></span></div><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
+<div class="setlabel"><label>画像の並び順</label><span class="setval" data-val-for="sort"></span></div><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
+<div class="setlabel"><label>アルバムの並び順</label><span class="setval" data-val-for="albumSort"></span></div><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
 <button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
 </div></div>
 
@@ -197,7 +200,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v41";
+const VERSION="v42";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -207,7 +210,6 @@ let sortMode=localStorage.getItem("ir-sort")||"name";
 if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
 let colsMode=localStorage.getItem("ir-cols")||"auto";
 let albumSortMode=localStorage.getItem("ir-album-sort")||"name";
-let fitMode=localStorage.getItem("ir-fit")||"contain";if(fitMode==="original")fitMode="contain";
 let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
 let spreadMode=localStorage.getItem("ir-spread")||"off";
@@ -224,14 +226,13 @@ function applyDir(){document.body.classList.toggle("dir-right",dirMode==="right"
     pg.style.flexDirection=dirMode==="right"?"row-reverse":"row"})}
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
   g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
-function applyFit(){document.querySelectorAll(".page .slot img").forEach(im=>{
-  if(fitMode==="width"){im.style.width="100%";im.style.maxWidth="100%";im.style.maxHeight="none"}
-  else{im.style.width="";im.style.maxWidth="100%";im.style.maxHeight="100%"}
-  im.style.objectFit="contain"})}
 function refreshSegs(){
-  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
+  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
   document.querySelectorAll("#settings .seg button").forEach(b=>{
     b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)});
+  document.querySelectorAll("#settings .setval").forEach(el=>{
+    const sel=document.querySelector('#settings .seg button[data-k="'+el.dataset.valFor+'"].on');
+    el.textContent=sel?sel.textContent:""});
   updateSegThumbs()}
 
 /* ---------- IndexedDB ---------- */
@@ -857,7 +858,7 @@ function buildTrack(){
       const dc=decodedCache.get(pi);if(dc){fu.src=dc.src;fu.classList.add("on");slot.classList.add("full-on")}
       slot.append(th,fu);pg.appendChild(slot)});
     track.appendChild(pg);pageEls.push(pg)});
-  preloadAllThumbs();updateWindow();applyFit();applyDir();applyBg()}
+  preloadAllThumbs();updateWindow();applyDir();applyBg()}
 /* Seamless paging design (no dark frames, even flipping rapidly or
    going back):
    - every page has its thumbnail painted in the under layer as soon as
@@ -1221,7 +1222,6 @@ document.querySelectorAll("#settings .seg button").forEach(b=>{
       if(view==="viewer"){const page=(units[unitIdx]||[0])[0];
         buildTrack();setIdx(page,false)}}
     else if(k==="spreadLine"){spreadLine=v;localStorage.setItem("ir-spread-line",v);applySpreadLine()}
-    else if(k==="fit"){fitMode=v;localStorage.setItem("ir-fit",v);applyFit()}
     else if(k==="bg"){bgMode=v;localStorage.setItem("ir-bg",v);applyBg()}
     else if(k==="cols"){colsMode=v;localStorage.setItem("ir-cols",v);applyCols()}
     else if(k==="albumSort"){albumSortMode=v;localStorage.setItem("ir-album-sort",v);
