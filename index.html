@@ -34,7 +34,8 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .card .btns button{flex:1;padding:9px 0;font-size:14px}
 .openBtn{background:#1f6feb;border-color:#1f6feb;color:#fff}
 .delBtn{color:#f85149}
-#menuBtn,#vMenu{font-size:14px;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:8px 14px}
+#menuBtn,#vMenu{width:38px;height:38px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:0;color:#e6edf3}
+#menuBtn svg,#vMenu svg{width:20px;height:20px;display:block}
 .subhead{font-size:14px;font-weight:600;color:#8b949e;margin:4px 0 10px}
 .empty{color:#8b949e;text-align:center;padding:60px 0;font-size:14px}
 #progress{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:none;pointer-events:none;width:min(420px,92vw)}
@@ -47,9 +48,16 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #progPct{font-weight:700;color:#4493f8}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid #30363d;border-top-color:#4493f8;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
-#settings{position:fixed;inset:0;z-index:50;display:none}
-#settings.on{display:block}
-#settings .panel{position:absolute;top:56px;right:12px;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 72px);overflow-y:auto;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+/* v41: settings as a right-side drawer. The overlay stays in the DOM
+   so closing can slide out; visibility flips only after the slide.
+   It sits above the viewer (z40), so outside taps land here and can
+   never turn a page. */
+#settings{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);opacity:0;visibility:hidden;touch-action:none;overscroll-behavior:contain;transition:opacity .32s ease,visibility 0s linear .32s}
+#settings.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .32s ease,visibility 0s}
+#settings .panel{position:absolute;top:0;right:0;width:min(320px,88vw);height:100dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:#161b22;border-left:1px solid #30363d;border-radius:16px 0 0 16px;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));box-shadow:-12px 0 32px rgba(0,0,0,.5);transform:translate3d(105%,0,0);transition:transform .32s cubic-bezier(.22,.61,.36,1);will-change:transform}
+#settings.on .panel{transform:translate3d(0,0,0)}
+#settings #settingsCloseBtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:0;margin:0;color:#e6edf3}
+#settings #settingsCloseBtn svg{width:20px;height:20px;display:block}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
 /* iOS-style segmented control: a thumb slides sideways to the
    selected segment (settings + album sort) */
@@ -57,12 +65,13 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
 .seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
 #albumSortSeg{margin:0 0 0 auto;width:150px;flex:none}
-/* settings segs hug their labels instead of stretching full panel width;
-   the width/margin reset also stops "#settings button" (width:100%,
-   margin-bottom:8px) leaking in, which pushed the text 4px above center */
-#settings .seg{width:fit-content;max-width:100%}
-#settings .seg button{width:auto;margin:0;flex:0 0 auto;min-width:72px;padding:0 14px}
-#settings .seg[data-seg="cols"] button{min-width:44px;padding:0 10px}
+/* all settings segs share one width: the grid-cols seg (5 options,
+   226px in v39). The width/margin reset also stops "#settings button"
+   (width:100%, margin-bottom:8px) leaking in, which pushed the text
+   4px above center (v39) */
+#settings .seg{width:min(226px,100%)}
+#settings .seg button{width:auto;margin:0;flex:1 1 0;min-width:0;padding:0 4px}
+#settings #updateBtn{width:min(226px,100%);display:block}
 .seg button.on{color:#fff;font-weight:600}
 #selbar{display:none;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 #selbar button:disabled{opacity:.45;cursor:default}
@@ -131,7 +140,7 @@ body.album-view main{padding-bottom:88px}
 <header>
   <button class="iconbtn" id="backBtn" style="display:none">←</button>
   <h1><span id="title">Image Reader</span><span class="ver" id="verLabel"></span></h1>
-  <button id="menuBtn">設定</button>
+  <button id="menuBtn" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
 <main>
   <div class="actions" id="actions">
@@ -150,7 +159,8 @@ body.album-view main{padding-bottom:88px}
 <input type="file" id="folderInput" webkitdirectory multiple hidden>
 <input type="file" id="zipInput" accept=".zip,.cbz,application/zip" multiple hidden>
 
-<div id="settings"><div class="panel" id="settingsPanel">
+<div id="settings" aria-hidden="true"><div class="panel" id="settingsPanel">
+<button id="settingsCloseBtn" aria-label="設定を閉じる" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 <label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
 <label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
 <label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
@@ -179,7 +189,7 @@ body.album-view main{padding-bottom:88px}
   <div id="track"></div>
   <div class="vbar hidden" id="vtop">
     <button class="iconbtn" id="vBack">←</button>
-    <div id="vtitle"></div><button id="vMenu">設定</button>
+    <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <button id="pagePill" class="hidden"></button>
 </div>
@@ -187,7 +197,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v39";
+const VERSION="v41";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -330,8 +340,8 @@ function updateSegThumbs(){
     let th=seg.querySelector(".thumb");
     if(!th){th=document.createElement("div");th.className="thumb";seg.prepend(th)}
     const idx=Math.max(0,btns.findIndex(b=>b.classList.contains("on")));
-    /* fit-content settings segs have unequal segment widths, so the
-       thumb follows the selected button's real position/size */
+    /* segment widths differ by option count, so the thumb follows
+       the selected button's real position/size */
     const btn=btns[idx];
     if(btn.offsetWidth){
       th.style.width=btn.offsetWidth+"px";
@@ -1178,16 +1188,28 @@ viewer.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();
   scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("settings").classList.contains("on")){closeSettings();return}
   if(view!=="viewer")return;
   if(e.key==="ArrowRight")setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
   else if(e.key==="ArrowLeft")setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
   else if(e.key==="Escape")goBack()});
 
-/* ---------- settings ---------- */
-$("menuBtn").onclick=()=>{$("settings").classList.toggle("on");requestAnimationFrame(updateSegThumbs)};
-$("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on");requestAnimationFrame(updateSegThumbs)};
+/* ---------- settings (right-side drawer, v41) ---------- */
+function openSettings(){$("settings").classList.add("on");
+  $("settings").setAttribute("aria-hidden","false");
+  requestAnimationFrame(updateSegThumbs)}
+function closeSettings(){$("settings").classList.remove("on");
+  $("settings").setAttribute("aria-hidden","true")}
+function toggleSettings(){$("settings").classList.contains("on")?closeSettings():openSettings()}
+$("menuBtn").onclick=toggleSettings;
+$("settingsCloseBtn").onclick=e=>{e.stopPropagation();closeSettings()};
+$("vMenu").onclick=e=>{e.stopPropagation();toggleSettings()};
+/* taps on the dimmed area outside the drawer slide it closed; the
+   overlay covers the viewer, so this never turns a page */
+$("settings").addEventListener("pointerdown",e=>e.stopPropagation());
 $("settings").addEventListener("click",e=>{
-  if(e.target===$("settings"))$("settings").classList.remove("on")});
+  e.stopPropagation();
+  if(e.target===$("settings"))closeSettings()});
 document.querySelectorAll("#settings .seg button").forEach(b=>{
   b.onclick=async()=>{
     const k=b.dataset.k,v=b.dataset.v;
@@ -1229,7 +1251,7 @@ if("serviceWorker" in navigator){
     window.addEventListener("online",()=>reg.update().catch(()=>{}));
   }).catch(()=>{})}
 $("updateBtn").onclick=async()=>{
-  $("settings").classList.remove("on");
+  closeSettings();
   if(swReg){toast("更新を確認中…");await swReg.update().catch(()=>{});
     setTimeout(()=>toast("最新版です（"+VERSION+"）"),1200)}
   else toast("更新を確認できませんでした")};
