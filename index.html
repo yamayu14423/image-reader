@@ -19,13 +19,19 @@ header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;over
 .ver{color:#8b949e;font-size:12px;font-weight:400;margin-left:6px}
 main{padding:16px;max-width:1100px;margin:0 auto}
 .actions{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
-.card{content-visibility:auto;contain-intrinsic-size:200px 300px;background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
-.card .thumb{aspect-ratio:3/4;background:#21262d;display:flex;align-items:center;justify-content:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:stretch}
+/* v46: main and sub folder cards share one layout - same thumbnail
+   size, same description lines, buttons aligned at the bottom.
+   The subfolder count moved to a badge on the thumbnail so the
+   description reads exactly like a subfolder card ("N 枚" / date). */
+.card{content-visibility:auto;contain-intrinsic-size:200px 445px;display:flex;flex-direction:column;height:100%;background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
+.card .thumb{position:relative;flex:none;aspect-ratio:3/4;background:#21262d;display:flex;align-items:center;justify-content:center}
 .card img{width:100%;height:100%;object-fit:cover;display:block}
-.card .meta{padding:10px 12px}
-.card .name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .count{color:#8b949e;font-size:12px;margin-top:2px}
+.card .subBadge{position:absolute;top:8px;left:8px;background:rgba(13,17,23,.82);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:3px 9px;font-size:11px;line-height:1.4;pointer-events:none}
+.card .meta{padding:10px 12px 8px}
+.card .name{font-size:14px;font-weight:600;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .count,.card .date{color:#8b949e;font-size:12px;line-height:1.5;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .count{margin-top:2px}
 .imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .imggrid .cell{content-visibility:auto;contain-intrinsic-size:110px 147px;aspect-ratio:3/4;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;cursor:pointer;position:relative}
 .imggrid img{width:100%;height:100%;object-fit:cover;display:block}
@@ -67,7 +73,9 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .seg{position:relative;display:flex;align-items:stretch;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
 .seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
 .seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
-#albumSortSeg{margin:0 0 0 auto;width:150px;flex:none}
+#sortRow{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
+#bulkBtn{height:32px;padding:0 14px;font-size:13px;white-space:nowrap}
+#albumSortSeg{margin:0;width:150px;flex:none}
 /* all settings segs share one width: the grid-cols seg (5 options,
    226px in v39). The width/margin reset also stops "#settings button"
    (width:100%, margin-bottom:8px) leaking in, which pushed the text
@@ -91,7 +99,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 body.selecting .card .check{display:flex;color:transparent}
 body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#fff;color:#fff;font-weight:700}
 .card{position:relative}
-.contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px;line-height:1.5}
+/* fixed two-line height, space kept even when hidden (a main folder
+   with no direct images) so every card lines up the same */
+.contBtn{width:calc(100% - 24px);margin:auto 12px 10px;padding:9px 0;font-size:14px;line-height:1.5;min-height:62px}
+.contBtn.ghost{visibility:hidden}
 .contBtn span{display:block}
 #settings button{width:100%;margin-bottom:8px}
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
@@ -131,12 +142,12 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
 #pagePill.hidden{opacity:0;pointer-events:none}
 #viewer{height:100dvh}
-/* v44: album navigation bar - up one level / home / prev / next album
+/* v45: folder navigation bar (always shown while browsing) - up one level / home / prev / next album
    are separate buttons (the old single button said "home" but only
    went up one level) */
 #gridNav{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:none;gap:8px;width:min(560px,94vw);padding:8px;border-radius:16px;background:rgba(22,27,34,.94);border:1px solid #30363d;box-shadow:0 4px 16px rgba(0,0,0,.45)}
 #gridNav.on{display:flex}
-#gridNav button{flex:1 1 0;min-width:0;min-height:52px;padding:6px 2px;font-size:13px;white-space:nowrap;font-weight:600;line-height:1.25;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;border-radius:12px;background:#21262d;border:1px solid #30363d;color:#e6edf3}
+#gridNav button{flex:1 1 0;min-width:0;min-height:52px;padding:6px 1px;font-size:11px;white-space:nowrap;font-weight:600;line-height:1.25;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;border-radius:12px;background:#21262d;border:1px solid #30363d;color:#e6edf3}
 #gridNav button:active{background:#30363d}
 #gridNav #gridHomeBtn{background:rgba(31,111,235,.92);border-color:#1f6feb;color:#fff}
 #gridNav #gridHomeBtn:active{background:#2f81f7}
@@ -157,9 +168,8 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
   <div class="actions" id="actions">
     <button class="primary" id="folderBtn">フォルダーを開く</button>
     <button id="zipBtn">ZIPを開く</button>
-    <button id="bulkBtn">一括削除</button>
-    <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div>
-    <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
+    <div id="sortRow"><button id="bulkBtn">一括削除</button>
+    <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div></div>
   </div>
   <div id="selbar"><span class="n" id="selCount"></span>
     <button id="selAll">全部選択</button>
@@ -179,7 +189,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
 <label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
 <label>画像の並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
-<label>アルバムの並び順</label><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
+<label>フォルダーの並び順</label><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
 <button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
 </div></div>
 
@@ -194,11 +204,11 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
   <div class="bar"><i id="delProgBar"></i></div>
   <div class="sub"><span id="delProgCount"></span><span id="delProgPct"></span></div>
 </div></div>
-<nav id="gridNav" aria-label="アルバム移動">
+<nav id="gridNav" aria-label="フォルダー移動">
   <button id="gridUpBtn">← 戻る</button>
   <button id="gridHomeBtn">ホーム</button>
-  <button id="gridPrevBtn">前のアルバム</button>
-  <button id="gridNextBtn">次のアルバム</button>
+  <button id="gridPrevBtn">前のフォルダー</button>
+  <button id="gridNextBtn">次のフォルダー</button>
 </nav>
 <div id="viewer">
   <div id="track"></div>
@@ -212,7 +222,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v44";
+const VERSION="v46";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -431,9 +441,6 @@ function updateSelBar(){
   document.body.classList.toggle("selecting",selectMode);
   const scope=selectableAlbums();
   $("bulkBtn").style.display=selectMode||!scope.length?"none":"";
-  /* hide "delete this album" while bulk-selecting the albums inside
-     it, so the two deletions cannot be confused */
-  $("deleteAlbumBtn").style.display=view==="album"&&!selectMode?"":"none";
   $("selCount").textContent=selected.size+" 件選択中";
   $("selDelete").textContent="選択した"+selected.size+"件を削除";
   const allSel=scope.length>0&&scope.every(a=>selected.has(a.id));
@@ -465,7 +472,7 @@ function paintDelProgress(done,total){
 $("selDelete").onclick=async()=>{
   if(deleting||!selected.size)return;
   const ids=[...selected],total=ids.length;
-  if(!confirm(total+" アルバムを削除しますか？"))return;
+  if(!confirm(total+" フォルダーを削除しますか？"))return;
   deleting=true;updateSelBar();paintDelProgress(0,total);
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   let done=0,failed=0;
@@ -490,25 +497,26 @@ function buildAlbumCard(al){
   card.appendChild(check);
   const th=document.createElement("div");th.className="thumb";
   const im=document.createElement("img");im.loading="lazy";im.decoding="async";th.appendChild(im);
+  const subN=childrenOf(al.id).length;
+  if(subN){const badge=document.createElement("div");badge.className="subBadge";
+    badge.textContent="サブフォルダー "+subN;th.appendChild(badge)}
   const meta=document.createElement("div");meta.className="meta";
-  const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
+  const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;nm.title=al.name;
   const ct=document.createElement("div");ct.className="count";
+  const dt=document.createElement("div");dt.className="date";
   const lv=localStorage.getItem("ir-lastview-"+al.id);
   const hasRead=!!localStorage.getItem("ir-last-"+al.id);
-  const dateStr=hasRead&&lv?" ・ 最終閲覧 "+fmtDate(lv)
-    :al.created?" ・ 追加日 "+fmtDate(al.created):"";
-  const subN=childrenOf(al.id).length;
-  const paintCount=()=>{ct.innerHTML=totalCount(al)+" 枚"+
-    (subN?" ・ 中のアルバム "+subN:"")+
-    (dateStr?"<br>"+dateStr.replace(/^ ・ /,""):"")};
+  dt.textContent=hasRead&&lv?"最終閲覧 "+fmtDate(lv)
+    :al.created?"追加日 "+fmtDate(al.created):" ";
+  const paintCount=()=>{ct.textContent=totalCount(al)+" 枚"};
   paintCount();
-  meta.append(nm,ct);card.append(th,meta);
+  meta.append(nm,ct,dt);card.append(th,meta);
   const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
   const cb=document.createElement("button");cb.className="contBtn";
   const paintContBtn=()=>{
     const own=al.count||0;
     const resume=lastIdx>0&&own&&lastIdx<own;
-    cb.style.display=own?"":"none";
+    cb.classList.toggle("ghost",!own);
     cb.innerHTML="<span>"+(resume?"続きから開く":"最初から開く")+"</span><span>（"+
       (resume?lastIdx+1:1)+" / "+(own||"…")+"）</span>"};
   paintContBtn();
@@ -521,7 +529,7 @@ function buildAlbumCard(al){
   ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
   const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
   db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
-    if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（中のアルバムも削除されます）":"")))return;
+    if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（サブフォルダーも削除されます）":"")))return;
     await deleteAlbum(al.id);toast("削除しました");
     if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
     else showHome(true)};
@@ -553,13 +561,14 @@ async function showHome(fromPop){
   $("folderBtn").style.display="";$("zipBtn").style.display="";
   $("bulkBtn").style.display=selectMode?"none":"";
   $("albumSortSeg").style.display="flex";
-  $("deleteAlbumBtn").style.display="none";
   updateSelBar();
   await loadAlbums();
   const tops=albumList.filter(a=>!a.parentId);
   const c=$("content");c.innerHTML="";
   updateSelBar();
-  if(!tops.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
+  if(!tops.length){c.innerHTML='<div class="empty">フォルダーがありません</div>';return}
+  const h=document.createElement("div");h.className="subhead";
+  h.textContent="メインフォルダー";c.appendChild(h);
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
   const frag=document.createDocumentFragment();
   for(const al of tops)frag.appendChild(buildAlbumCard(al));
@@ -585,7 +594,6 @@ async function renderAlbum(al,opts){
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";
   $("albumSortSeg").style.display="flex";
-  $("deleteAlbumBtn").style.display="";
   paintAlbumSortBtn();
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
   curImages=await albumMeta(al.id);
@@ -594,7 +602,7 @@ async function renderAlbum(al,opts){
   const c=$("content");c.innerHTML="";
   if(kids.length){
     const h=document.createElement("div");h.className="subhead";
-    h.textContent="中のアルバム";c.appendChild(h);
+    h.textContent="サブフォルダー";c.appendChild(h);
     const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
     const frag=document.createDocumentFragment();
     for(const k of kids)frag.appendChild(buildAlbumCard(k));
@@ -631,11 +639,17 @@ function siblingAlbum(delta){
   const i=sibs.findIndex(a=>a.id===curAlbum.id);
   return i<0?null:(sibs[i+delta]||null)}
 function updateGridNav(){
-  const on=view==="album";
+  /* v45: always shown while browsing (home and folders); only the
+     fullscreen viewer hides it. On home there is nowhere to go, so
+     the buttons are disabled there. */
+  const on=view!=="viewer";
   document.body.classList.toggle("album-view",on);
   $("gridNav").classList.toggle("on",on);
   if(on){
-    const prev=siblingAlbum(-1),next=siblingAlbum(1);
+    const inAlbum=view==="album";
+    const prev=inAlbum?siblingAlbum(-1):null,next=inAlbum?siblingAlbum(1):null;
+    $("gridUpBtn").disabled=!inAlbum;
+    $("gridHomeBtn").disabled=!inAlbum;
     $("gridPrevBtn").disabled=!prev;
     $("gridNextBtn").disabled=!next;
     $("gridPrevBtn").title=prev?prev.name:"";
@@ -665,12 +679,6 @@ for(const [id,fn] of [
   $(id).addEventListener("pointerdown",gridNavTap(fn));
   $(id).addEventListener("click",gridNavTap(fn))}
 
-$("deleteAlbumBtn").onclick=async()=>{
-  if(!curAlbum)return;
-  if(!confirm("「"+curAlbum.name+"」を削除しますか？"+
-    (childrenOf(curAlbum.id).length?"（中のアルバムも削除されます）":"")))return;
-  selectMode=false;selected.clear();
-  await deleteAlbum(curAlbum.id);toast("削除しました");goBack()};
 
 /* ---------- import ---------- */
 let progStart=0;
@@ -761,7 +769,7 @@ async function importItems(items){ /* items: {path,rootName,name,blob} */
         if(anc&&!anc.coverId){anc.coverId=al.coverId;await put("albums",anc)}}
       const chainIds=g.dirs.map((_,i)=>byKey.get(g.dirs.slice(0,i+1).join("/")).id);
       await refreshAfterImport(chainIds)}
-    toast(groups.size+" アルバム / "+added+" 枚を取り込みました（"+Math.floor((Date.now()-progStart)/1000)+"秒）");
+    toast(groups.size+" フォルダー / "+added+" 枚を取り込みました（"+Math.floor((Date.now()-progStart)/1000)+"秒）");
   }catch(e){console.error(e);toast("取り込みに失敗しました（"+(e.name||e.message||e)+"）")}}
 
 /* background import queue: browsing/reading is never blocked;
