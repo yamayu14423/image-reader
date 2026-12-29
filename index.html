@@ -19,15 +19,15 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px
 header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ver{color:#8b949e;font-size:12px;font-weight:400;margin-left:6px}
 main{padding:16px;max-width:1100px;margin:0 auto}
-/* v48: folder open/back transitions fade+slide #content only, so
+/* v49: folder open/back transitions fade+slide #content only, so
    the header and the bulk/sort row stay put */
 #content{will-change:opacity,transform}
 .importRow{transition:opacity .2s ease}
-/* v48: bulk-delete + sort segment sit on their own right-aligned
-   row under the import buttons, and the import row keeps its height
-   inside a folder (buttons hidden, space reserved), so the pair is
-   at the exact same position on home and in a folder. Before, they
-   shared the import row: wrapping on home, top row in a folder. */
+/* v49: bulk-delete + sort segment sit on the top right-aligned row,
+   above the import buttons. The import row keeps its height inside
+   a folder (buttons hidden, space reserved), and the sort row has a
+   fixed height, so the pair is at the exact same position on home
+   and in a folder. */
 .actions{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
 .importRow{display:flex;gap:10px;flex-wrap:wrap;min-height:38px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:start}
@@ -179,10 +179,10 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 </header>
 <main>
   <div class="actions" id="actions">
-    <div class="importRow"><button class="primary" id="folderBtn">フォルダーを開く</button>
-    <button id="zipBtn">ZIPを開く</button></div>
     <div id="sortRow"><button id="bulkBtn">一括削除</button>
     <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div></div>
+    <div class="importRow"><button class="primary" id="folderBtn">フォルダーを開く</button>
+    <button id="zipBtn">ZIPを開く</button></div>
   </div>
   <div id="selbar"><span class="n" id="selCount"></span>
     <button id="selAll">全部選択</button>
@@ -235,7 +235,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v48";
+const VERSION="v49";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -351,21 +351,21 @@ const sleepMs=ms=>new Promise(r=>setTimeout(r,ms));
 async function transitionTo(dir,renderFn){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches){await renderFn();return}
   const token=++navAnim,c=$("content");
-  /* short fade-out, long soft fade-in: one continuous motion,
-     not a two-step pop */
-  c.style.transition="opacity .14s ease-in,transform .14s ease-in";
-  c.style.opacity="0";c.style.transform="translate3d("+(-24*dir)+"px,0,0)";
-  await sleepMs(145);
+  /* v49: a bit faster than v48, still one continuous motion:
+     short fade-out, soft fade-in, not a two-step pop */
+  c.style.transition="opacity .09s ease-in,transform .09s ease-in";
+  c.style.opacity="0";c.style.transform="translate3d("+(-18*dir)+"px,0,0)";
+  await sleepMs(95);
   if(token!==navAnim)return;
   window.scrollTo(0,0);
   await renderFn();
   if(token!==navAnim)return;
   c.style.transition="none";
-  c.style.opacity="0";c.style.transform="translate3d("+(24*dir)+"px,0,0)";
+  c.style.opacity="0";c.style.transform="translate3d("+(18*dir)+"px,0,0)";
   void c.offsetWidth;
-  c.style.transition="opacity .34s cubic-bezier(.22,.61,.36,1),transform .34s cubic-bezier(.22,.61,.36,1)";
+  c.style.transition="opacity .24s cubic-bezier(.22,.61,.36,1),transform .24s cubic-bezier(.22,.61,.36,1)";
   c.style.opacity="1";c.style.transform="translate3d(0,0,0)";
-  setTimeout(()=>{if(token===navAnim){c.style.transition="";c.style.opacity="";c.style.transform=""}},380)}
+  setTimeout(()=>{if(token===navAnim){c.style.transition="";c.style.opacity="";c.style.transform=""}},270)}
 window.addEventListener("popstate",async e=>{
   /* sync to the history depth so jumping straight home from a deep
      album (history.go(-n)) unwinds the whole stack at once */
