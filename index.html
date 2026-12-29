@@ -47,9 +47,24 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 #settings{position:fixed;inset:0;z-index:50;display:none}
 #settings.on{display:block}
-#settings .panel{position:absolute;top:56px;right:12px;width:260px;max-height:calc(100dvh - 72px);overflow-y:auto;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#settings .panel{position:absolute;top:56px;right:12px;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 72px);overflow-y:auto;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
-#settings select{width:100%;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:8px;margin-bottom:14px}
+.seg{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.seg button{flex:1;padding:8px 4px;font-size:13px;white-space:nowrap}
+.seg button.on{background:#1f6feb;border-color:#1f6feb;color:#fff;font-weight:600}
+#search{width:100%;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px 12px;font:inherit;margin-bottom:14px}
+#search::placeholder{color:#8b949e}
+#selbar{display:none;gap:10px;align-items:center;margin-bottom:14px}
+#selbar.on{display:flex}
+#selbar .n{flex:1;font-size:14px}
+.card.sel{outline:2px solid #4493f8;outline-offset:-2px}
+.card .check{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(13,17,23,.8);border:2px solid #8b949e;color:#fff;display:none;align-items:center;justify-content:center;font-size:15px;z-index:2}
+.card.sel .check{display:flex;background:#1f6feb;border-color:#1f6feb}
+.card{position:relative}
+.contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px}
+.page.spread{gap:0}
+.page.spread img{max-width:50%}
+.page.spread.single img{max-width:100%}
 #settings button{width:100%;margin-bottom:8px}
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
 #viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -83,30 +98,24 @@ main{padding:16px;max-width:1100px;margin:0 auto}
     <button id="zipBtn">ZIPを開く</button>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
+  <input id="search" type="search" placeholder="アルバムを検索">
+  <div id="selbar"><span class="n" id="selCount"></span>
+    <button class="delBtn" id="selDelete">一括削除</button>
+    <button id="selCancel">キャンセル</button></div>
   <div id="content"></div>
 </main>
 <input type="file" id="folderInput" webkitdirectory multiple hidden>
 <input type="file" id="zipInput" accept=".zip,.cbz,application/zip" multiple hidden>
 
 <div id="settings"><div class="panel" id="settingsPanel">
-  <label>ページの開き方</label>
-  <select id="dirSel"><option value="left">左開き（右へ進む）</option><option value="right">右開き（左へ進む・漫画）</option></select>
-  <label>画像の表示方法</label>
-  <select id="fitSel"><option value="contain">画面に合わせる</option><option value="width">幅に合わせる</option><option value="original">原寸</option></select>
-  <label>背景色</label>
-  <select id="bgSel"><option value="black">黒</option><option value="gray">ダークグレー</option><option value="white">白</option></select>
-  <label>グリッド列数</label>
-  <select id="colsSel"><option value="auto">自動</option><option value="2">2列</option><option value="3">3列</option><option value="4">4列</option><option value="5">5列</option></select>
-  <label>並び順</label>
-  <select id="sortSel"><option value="name">名前順</option><option value="added">追加順</option></select>
-  <label>UI自動非表示</label>
-  <select id="uiSel"><option value="1">1秒</option><option value="2">2秒</option><option value="3">3秒</option><option value="5">5秒</option><option value="0">消さない</option></select>
-  <label>ページ送りアニメーション</label>
-  <select id="animSel"><option value="on">あり（スライド）</option><option value="off">なし（パッと切り替え）</option></select>
-  <label>下スワイプで一覧に戻る</label>
-  <select id="swipeSel"><option value="on">あり</option><option value="off">なし</option></select>
-  <button id="updateBtn">更新を確認</button>
-  <div class="ver2" id="verLabel2"></div>
+<label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き（漫画）</button></div>
+<label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
+<label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
+<label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button><button data-k="fit" data-v="original">原寸</button></div>
+<label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
+<label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
+<label>並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
+<button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
 </div></div>
 
 <div id="progress"><div class="box">
@@ -127,7 +136,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 
 <script>
 "use strict";
-const VERSION="v19";
+const VERSION="v20";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -135,27 +144,31 @@ const IMG_RE=/\.(jpe?g|png|gif|webp|bmp|avif)$/i;
 const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 let sortMode=localStorage.getItem("ir-sort")||"name";
 if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
-$("sortSel").value=sortMode;
 let colsMode=localStorage.getItem("ir-cols")||"auto";
 let fitMode=localStorage.getItem("ir-fit")||"contain";
 let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
-let uiSec=localStorage.getItem("ir-ui")||"2";
-let animMode=localStorage.getItem("ir-anim")||"on";
-let swipeMode=localStorage.getItem("ir-swipe")||"on";
-$("colsSel").value=colsMode;$("fitSel").value=fitMode;
-$("dirSel").value=dirMode;$("bgSel").value=bgMode;$("uiSel").value=uiSec;
-$("animSel").value=animMode;$("swipeSel").value=swipeMode;
+let spreadMode=localStorage.getItem("ir-spread")||"off";
+let firstSpread=localStorage.getItem("ir-first-spread")||"yes";
+const uiSec=2,animMode="on",swipeMode="on";
 function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
   document.getElementById("viewer").style.background=bg}
 function applyDir(){document.getElementById("track").style.flexDirection=
-  dirMode==="right"?"row-reverse":"row"}
+  dirMode==="right"?"row-reverse":"row";
+  document.querySelectorAll(".page.spread").forEach(pg=>{
+    pg.style.flexDirection=dirMode==="right"?"row-reverse":"row"})}
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
   g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
 function applyFit(){document.querySelectorAll(".page img").forEach(im=>{
-  if(fitMode==="width"){im.style.width="100%";im.style.maxWidth="100%";im.style.maxHeight="none";im.style.objectFit="contain"}
+  const spread=im.closest(".page").classList.contains("spread")&&
+               !im.closest(".page").classList.contains("single");
+  if(fitMode==="width"){im.style.width=spread?"50%":"100%";im.style.maxWidth=spread?"50%":"100%";im.style.maxHeight="none";im.style.objectFit="contain"}
   else if(fitMode==="original"){im.style.width="auto";im.style.maxWidth="none";im.style.maxHeight="none";im.style.objectFit="none"}
-  else{im.style.width="";im.style.maxWidth="100%";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
+  else{im.style.width="";im.style.maxWidth=spread?"50%":"100%";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
+function refreshSegs(){
+  const vals={dir:dirMode,spread:spreadMode,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode};
+  document.querySelectorAll(".seg button").forEach(b=>{
+    b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)})}
 
 /* ---------- IndexedDB ---------- */
 let dbP=null;
@@ -204,42 +217,91 @@ let objUrls=[];
 function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[]}
 function blobUrl(b){const u=URL.createObjectURL(b);objUrls.push(u);return u}
 
+let searchQ="",selectMode=false,selected=new Set();
+function fmtDate(t){if(!t)return"";const d=new Date(+t);
+  return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+function updateSelBar(){
+  $("selbar").classList.toggle("on",selectMode);
+  $("selCount").textContent=selected.size+" 件選択中"}
+$("selCancel").onclick=()=>{selectMode=false;selected.clear();showHome(true)};
+$("selDelete").onclick=async()=>{
+  if(!selected.size)return;
+  if(!confirm(selected.size+" アルバムを削除しますか？"))return;
+  for(const id of selected)await deleteAlbum(id);
+  selectMode=false;selected.clear();toast("削除しました");showHome(true)};
+$("search").addEventListener("input",e=>{searchQ=e.target.value.trim().toLowerCase();
+  if(view==="home")showHome(true)});
+
 async function showHome(fromPop){
   view="home";curAlbum=null;revokeUrls();
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
   $("folderBtn").style.display="";$("zipBtn").style.display="";
   $("deleteAlbumBtn").style.display="none";
-  const albums=await getAll("albums");
+  $("search").style.display="";updateSelBar();
+  let albums=await getAll("albums");
   albums.sort((a,b)=>natural.compare(a.name,b.name));
+  if(searchQ)albums=albums.filter(a=>a.name.toLowerCase().includes(searchQ));
   const c=$("content");c.innerHTML="";
-  if(!albums.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
+  if(!albums.length){c.innerHTML='<div class="empty">'+(searchQ?"見つかりませんでした":"アルバムがありません")+'</div>';return}
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
   for(const al of albums){
     const imgs=await albumImages(al.id);
     const card=document.createElement("div");card.className="card";
+    if(selected.has(al.id))card.classList.add("sel");
+    const check=document.createElement("div");check.className="check";check.textContent="✓";
+    card.appendChild(check);
     const th=document.createElement("div");th.className="thumb";
     if(imgs.length){const im=document.createElement("img");im.loading="lazy";
       im.src=blobUrl(imgs[0].blob);th.appendChild(im)}
     const meta=document.createElement("div");meta.className="meta";
     const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
-    const ct=document.createElement("div");ct.className="count";ct.textContent=imgs.length+" 枚";
-    meta.append(nm,ct);
+    const ct=document.createElement("div");ct.className="count";
+    const lv=localStorage.getItem("ir-lastview-"+al.id);
+    ct.textContent=imgs.length+" 枚"+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+    meta.append(nm,ct);card.append(th,meta);
+    const lastId=localStorage.getItem("ir-last-"+al.id);
+    const lastIdx=imgs.findIndex(i=>i.id===lastId);
+    if(lastIdx>0){
+      const cb=document.createElement("button");cb.className="contBtn";
+      cb.textContent="続きから開く（"+(lastIdx+1)+" / "+imgs.length+"）";
+      cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
+        await openAlbum(al);openViewer(lastIdx)};
+      card.appendChild(cb)}
     const btns=document.createElement("div");btns.className="btns";
     const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
-    ob.onclick=e=>{e.stopPropagation();openAlbum(al)};
+    ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
     const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
-    db2.onclick=async e=>{e.stopPropagation();
+    db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
       if(!confirm("「"+al.name+"」を削除しますか？"))return;
       await deleteAlbum(al.id);toast("削除しました");showHome(true)};
-    btns.append(ob,db2);card.append(th,meta,btns);
-    card.onclick=()=>openAlbum(al);
+    btns.append(ob,db2);card.appendChild(btns);
+    let pressTimer=null,longPressed=false;
+    card.addEventListener("pointerdown",()=>{
+      longPressed=false;
+      pressTimer=setTimeout(()=>{longPressed=true;
+        if(!selectMode){selectMode=true;selected.clear()}
+        selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
+        card.classList.toggle("sel",selected.has(al.id));updateSelBar();
+        if(navigator.vibrate)navigator.vibrate(30)},500)});
+    const cancelPress=()=>clearTimeout(pressTimer);
+    card.addEventListener("pointerup",cancelPress);
+    card.addEventListener("pointerleave",cancelPress);
+    card.addEventListener("pointermove",cancelPress);
+    card.onclick=()=>{
+      if(longPressed){longPressed=false;return}
+      if(selectMode){
+        selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
+        card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
+      openAlbum(al)};
     grid.appendChild(card)}applyCols()}
 
 async function openAlbum(al){
   view="album";curAlbum=al;pushNav();revokeUrls();
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";
-  $("deleteAlbumBtn").style.display="";
+  $("deleteAlbumBtn").style.display="";$("search").style.display="none";
+  $("selbar").classList.remove("on");
+  localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
   curImages=await albumImages(al.id);
   const c=$("content");c.innerHTML="";
   const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
@@ -397,35 +459,55 @@ const viewer=$("viewer"),track=$("track");
 let idx=0,dx=0,dy=0,scale=1,panX=0,panY=0;
 let pointers=new Map(),dragging=false,startX=0,startY=0,lastX=0,lastT=0,vel=0,moved=false;
 let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0;
-const pageEls=[];
+const pageEls=[];let units=[],unitIdx=0,effSpread=false;
+function buildUnits(){
+  effSpread=spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
+  units=[];
+  if(!effSpread){curImages.forEach((_,i)=>units.push([i]));return}
+  let i=0;
+  if(firstSpread!=="yes"&&curImages.length){units.push([0]);i=1}
+  for(;i<curImages.length;i+=2)
+    units.push(i+1<curImages.length?[i,i+1]:[i])}
 function buildTrack(){
+  buildUnits();
   track.innerHTML="";pageEls.length=0;
-  curImages.forEach(()=>{const p=document.createElement("div");p.className="page";
-    const im=document.createElement("img");im.alt="";p.appendChild(im);
-    track.appendChild(p);pageEls.push(im)});
+  units.forEach(u=>{const pg=document.createElement("div");
+    pg.className="page"+(effSpread?" spread":"")+(u.length===1?" single":"");
+    u.forEach(pi=>{const im=document.createElement("img");im.alt="";
+      im.dataset.page=pi;pg.appendChild(im)});
+    track.appendChild(pg);pageEls.push(pg)});
   updateWindow();applyFit();applyDir();applyBg()}
 function updateWindow(){
-  pageEls.forEach((im,i)=>{
-    if(Math.abs(i-idx)<=1){if(!im.dataset.loaded){
-      im.src=blobUrl(curImages[i].blob);im.dataset.loaded="1"}}
-    else if(im.dataset.loaded){im.removeAttribute("src");delete im.dataset.loaded}})}
+  pageEls.forEach((pg,u)=>{
+    pg.querySelectorAll("img").forEach(im=>{
+      const pi=+im.dataset.page;
+      if(Math.abs(u-unitIdx)<=1){if(!im.dataset.loaded){
+        im.src=blobUrl(curImages[pi].blob);im.dataset.loaded="1"}}
+      else if(im.dataset.loaded){im.removeAttribute("src");delete im.dataset.loaded}})})}
 function renderTrack(anim){
   const w=viewer.clientWidth;
-  track.style.transition=(anim&&animMode==="on")?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
-  const base=dirMode==="right"?idx*w:-idx*w;
+  track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
+  const base=dirMode==="right"?unitIdx*w:-unitIdx*w;
   track.style.transform="translate("+(base+dx)+"px,"+dy+"px)";
-  $("pagePill").textContent=(idx+1)+" / "+curImages.length}
+  const u=units[unitIdx]||[0];
+  $("pagePill").textContent=(u.length>1?(u[0]+1)+"–"+(u[u.length-1]+1):(u[0]+1))+" / "+curImages.length}
 function applyZoom(){
-  const im=pageEls[idx];if(!im)return;
-  im.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")"}
-function resetZoom(){scale=1;panX=0;panY=0;applyZoom()}
-function setIdx(n,anim){
-  idx=Math.max(0,Math.min(curImages.length-1,n));
+  const pg=pageEls[unitIdx];if(!pg)return;
+  pg.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")"}
+function resetZoom(){scale=1;panX=0;panY=0;
+  pageEls.forEach(pg=>pg.style.transform="")}
+function setUnit(n,anim){
+  unitIdx=Math.max(0,Math.min(units.length-1,n));
   dx=0;dy=0;resetZoom();updateWindow();renderTrack(anim);
-  if(curAlbum&&curImages[idx])
-    localStorage.setItem("ir-last-"+curAlbum.id,curImages[idx].id)}
+  const u=units[unitIdx];
+  if(curAlbum&&u&&curImages[u[0]]){
+    localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
+    localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}}
+function setIdx(page,anim){
+  const u=units.findIndex(u=>u.includes(page));
+  setUnit(u<0?0:u,anim)}
 function showUI(){ $("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
-  clearTimeout(uiTimer);if(+uiSec>0)uiTimer=setTimeout(hideUI,+uiSec*1000)}
+  clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
 function hideUI(){ $("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   clearTimeout(uiTimer)}
 function openViewer(i){
@@ -461,7 +543,7 @@ async function openAlbumRefresh(){ /* refresh grid highlight without pushing his
   if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
 
 $("pagePill").onclick=e=>{e.stopPropagation();
-  const v=prompt("ページ番号",String(idx+1));
+  const v=prompt("ページ番号",String((units[unitIdx]||[0])[0]+1));
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
   showUI()};
 
@@ -492,8 +574,8 @@ viewer.addEventListener("pointermove",e=>{
   prevX=e.clientX;prevY=e.clientY;
   dx=mx;dy=0;
   const atStart=dirMode==="right"?dx<0:dx>0, atEnd=dirMode==="right"?dx>0:dx<0;
-  if((idx===0&&atStart)||(idx===curImages.length-1&&atEnd))dx*=0.35; /* edge resistance */
-  if(swipeMode==="on"&&my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
+  if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))dx*=0.35; /* edge resistance */
+  if(my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
   renderTrack(false)});
 function endPointer(e){
   if(!pointers.has(e.pointerId))return;
@@ -504,27 +586,31 @@ function endPointer(e){
   if(scale>1){if(scale<1.05)resetZoom();return}
   if(!moved){
     const x=e.clientX;
-    if(x<w*0.3)setIdx(dirMode==="right"?idx+1:idx-1,true);
-    else if(x>w*0.7)setIdx(dirMode==="right"?idx-1:idx+1,true);
+    if(x<w*0.3)setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
+    else if(x>w*0.7)setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
     else $("vtop").classList.contains("hidden")?showUI():hideUI();
     dx=0;dy=0;renderTrack(true);return}
   const my=e.clientY-startY,mx=e.clientX-startX;
-  if(swipeMode==="on"&&my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
+  if(my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
   const fwd=dirMode==="right"?(dx>w*0.18||vel>0.45):(dx<-w*0.18||vel<-0.45);
   const back=dirMode==="right"?(dx<-w*0.18||vel<-0.45):(dx>w*0.18||vel>0.45);
-  if(fwd)setIdx(idx+1,true);
-  else if(back)setIdx(idx-1,true);
+  if(fwd)setUnit(unitIdx+1,true);
+  else if(back)setUnit(unitIdx-1,true);
   else{dx=0;dy=0;renderTrack(true)}}
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
-window.addEventListener("resize",()=>{if(view==="viewer")renderTrack(false)});
+window.addEventListener("resize",()=>{if(view!=="viewer")return;
+  const eff=spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
+  if(eff!==effSpread){const page=(units[unitIdx]||[0])[0];
+    buildTrack();setIdx(page,false)}
+  else renderTrack(false)});
 viewer.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();
   scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
   if(view!=="viewer")return;
-  if(e.key==="ArrowRight")setIdx(dirMode==="right"?idx-1:idx+1,true);
-  else if(e.key==="ArrowLeft")setIdx(dirMode==="right"?idx+1:idx-1,true);
+  if(e.key==="ArrowRight")setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
+  else if(e.key==="ArrowLeft")setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
   else if(e.key==="Escape")goBack()});
 
 /* ---------- settings ---------- */
@@ -532,19 +618,25 @@ $("menuBtn").onclick=()=>$("settings").classList.toggle("on");
 $("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on")};
 $("settings").addEventListener("click",e=>{
   if(e.target===$("settings"))$("settings").classList.remove("on")});
-$("dirSel").onchange=e=>{dirMode=e.target.value;localStorage.setItem("ir-dir",dirMode);
-  applyDir();if(view==="viewer")renderTrack(false)};
-$("bgSel").onchange=e=>{bgMode=e.target.value;localStorage.setItem("ir-bg",bgMode);applyBg()};
-$("uiSel").onchange=e=>{uiSec=e.target.value;localStorage.setItem("ir-ui",uiSec);
-  if(view==="viewer"&&!$("vtop").classList.contains("hidden"))showUI()};
-$("animSel").onchange=e=>{animMode=e.target.value;localStorage.setItem("ir-anim",animMode)};
-$("swipeSel").onchange=e=>{swipeMode=e.target.value;localStorage.setItem("ir-swipe",swipeMode)};
-$("colsSel").onchange=e=>{colsMode=e.target.value;localStorage.setItem("ir-cols",colsMode);applyCols()};
-$("fitSel").onchange=e=>{fitMode=e.target.value;localStorage.setItem("ir-fit",fitMode);applyFit()};
-$("sortSel").onchange=async e=>{
-  sortMode=e.target.value;localStorage.setItem("ir-sort",sortMode);
-  $("settings").classList.remove("on");
-  if(view==="album")openAlbumRefresh();else showHome(true)};
+document.querySelectorAll(".seg button").forEach(b=>{
+  b.onclick=async()=>{
+    const k=b.dataset.k,v=b.dataset.v;
+    if(k==="dir"){dirMode=v;localStorage.setItem("ir-dir",v);applyDir();
+      if(view==="viewer")renderTrack(false)}
+    else if(k==="spread"||k==="firstSpread"){
+      if(k==="spread"){spreadMode=v;localStorage.setItem("ir-spread",v)}
+      else{firstSpread=v;localStorage.setItem("ir-first-spread",v)}
+      if(view==="viewer"){const page=(units[unitIdx]||[0])[0];
+        buildTrack();setIdx(page,false)}}
+    else if(k==="fit"){fitMode=v;localStorage.setItem("ir-fit",v);applyFit()}
+    else if(k==="bg"){bgMode=v;localStorage.setItem("ir-bg",v);applyBg()}
+    else if(k==="cols"){colsMode=v;localStorage.setItem("ir-cols",v);applyCols()}
+    else if(k==="sort"){sortMode=v;localStorage.setItem("ir-sort",v);
+      refreshSegs();
+      if(view==="album")openAlbumRefresh();else if(view==="home")showHome(true);
+      return}
+    refreshSegs()}});
+refreshSegs();
 
 /* ---------- service worker / auto update ---------- */
 let swReg=null;
