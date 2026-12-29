@@ -62,15 +62,14 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 .card{position:relative}
 .contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px;line-height:1.5}
 .contBtn span{display:block}
-.navBtn{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:46px;height:46px;border-radius:50%;background:rgba(22,27,34,.55);border:1px solid rgba(48,54,61,.7);color:#e6edf3;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;opacity:.35;transition:opacity .25s;padding:0}
-#navLeft{left:10px}#navRight{right:10px}
-#viewer.ui-on .navBtn{opacity:.95}
 #settings button{width:100%;margin-bottom:8px}
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
 #viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #viewer.on{display:block}
 #track{display:flex;height:100%;will-change:transform}
 .page{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.page{position:relative}
+body.spread-line .page.spread:not(.single)::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#000;z-index:3;pointer-events:none}
 .page .slot{position:relative;flex:1 1 0;min-width:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .page img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none}
 .page img.fullImg{position:absolute;inset:0;margin:auto;opacity:0}
@@ -86,11 +85,8 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 #pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
 #pagePill.hidden{opacity:0;pointer-events:none}
 #viewer{height:100dvh}
-.gridNav{position:fixed;top:50%;transform:translateY(-50%);z-index:30;width:52px;height:52px;border-radius:50%;background:rgba(22,27,34,.82);border:1px solid #30363d;color:#e6edf3;font-size:30px;line-height:1;display:none;align-items:center;justify-content:center;padding:0;box-shadow:0 4px 16px rgba(0,0,0,.45)}
-.gridNav.on{display:flex}
-.gridNav:disabled{opacity:.25}
-#gridNavLeft{left:10px}#gridNavRight{right:10px}
-#gridHomeBtn{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;display:none;padding:12px 26px;border-radius:99px;background:rgba(31,111,235,.92);border:1px solid #1f6feb;color:#fff;font-size:15px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+#gridHomeBtn{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:none;padding:18px 44px;min-height:60px;min-width:min(320px,86vw);touch-action:manipulation;border-radius:99px;background:rgba(31,111,235,.92);border:1px solid #1f6feb;color:#fff;font-size:17px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+#gridHomeBtn:active{background:#2f81f7}
 #gridHomeBtn.on{display:block}
 body.album-view main{padding-bottom:84px}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
@@ -120,6 +116,7 @@ body.album-view main{padding-bottom:84px}
 <div id="settings"><div class="panel" id="settingsPanel">
 <label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
 <label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
+<label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
 <label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button></div>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
@@ -134,8 +131,6 @@ body.album-view main{padding-bottom:84px}
   <div class="sub"><span id="progCount"></span><span id="progTime"></span><span id="progPct"></span></div>
 </div></div>
 
-<button class="gridNav" id="gridNavLeft" aria-label="前後のアルバム">‹</button>
-<button class="gridNav" id="gridNavRight" aria-label="前後のアルバム">›</button>
 <button id="gridHomeBtn">← ホームへ戻る</button>
 <div id="viewer">
   <div id="track"></div>
@@ -143,15 +138,13 @@ body.album-view main{padding-bottom:84px}
     <button class="iconbtn" id="vBack">←</button>
     <div id="vtitle"></div><button id="vMenu">設定</button>
   </div>
-  <button class="navBtn" id="navLeft" aria-label="前のページ">‹</button>
-  <button class="navBtn" id="navRight" aria-label="次のページ">›</button>
   <button id="pagePill" class="hidden"></button>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const VERSION="v26";
+const VERSION="v27";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -165,6 +158,8 @@ let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
 let spreadMode=localStorage.getItem("ir-spread")||"off";
 let firstSpread=localStorage.getItem("ir-first-spread")||"yes";
+let spreadLine=localStorage.getItem("ir-spread-line")||"off";
+function applySpreadLine(){document.body.classList.toggle("spread-line",spreadLine==="on")}
 const uiSec=2,animMode="on",swipeMode="on";
 function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
   document.getElementById("viewer").style.background=bg}
@@ -179,7 +174,7 @@ function applyFit(){document.querySelectorAll(".page .slot img").forEach(im=>{
   else{im.style.width="";im.style.maxWidth="100%";im.style.maxHeight="100%"}
   im.style.objectFit="contain"})}
 function refreshSegs(){
-  const vals={dir:dirMode,spread:spreadMode,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode};
+  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode};
   document.querySelectorAll(".seg button").forEach(b=>{
     b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)})}
 
@@ -383,26 +378,12 @@ async function openAlbum(al,opts){
   const lastCell=grid.querySelector(".cell.last");
   if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
 
-/* ---------- album grid: prev/next album buttons at both edge middles ---------- */
-function albumNeighbor(step){ /* step +1 = next album, -1 = previous */
-  const i=albumList.findIndex(a=>curAlbum&&a.id===curAlbum.id);
-  if(i<0)return null;
-  return albumList[i+step]||null}
+/* ---------- album grid: home button ---------- */
 function updateGridNav(){
   const on=view==="album";
   document.body.classList.toggle("album-view",on);
-  const leftStep=dirMode==="right"?1:-1, rightStep=dirMode==="right"?-1:1;
-  for(const [id,step] of [["gridNavLeft",leftStep],["gridNavRight",rightStep]]){
-    const b=$(id);b.classList.toggle("on",on);
-    b.disabled=on&&!albumNeighbor(step);
-    b.setAttribute("aria-label",step>0?"次のアルバム":"前のアルバム")}
   $("gridHomeBtn").classList.toggle("on",on)}
-function gotoAlbumStep(step){
-  const target=albumNeighbor(step);if(!target)return;
-  window.scrollTo(0,0);openAlbum(target,{noPush:true})}
-$("gridNavLeft").onclick=()=>gotoAlbumStep(dirMode==="right"?1:-1);
-$("gridNavRight").onclick=()=>gotoAlbumStep(dirMode==="right"?-1:1);
-$("gridHomeBtn").onclick=()=>goBack();
+$("gridHomeBtn").addEventListener("pointerdown",e=>{e.preventDefault();goBack()});
 
 $("deleteAlbumBtn").onclick=async()=>{
   if(!curAlbum)return;
@@ -741,14 +722,8 @@ $("pagePill").onclick=e=>{e.stopPropagation();
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
   showUI()};
 
-/* prev/next buttons at the middle of both edges; meaning flips with
-   reading direction. Always faintly visible, full opacity with UI. */
-$("navLeft").onclick=e=>{e.stopPropagation();
-  setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);showUI()};
-$("navRight").onclick=e=>{e.stopPropagation();
-  setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);showUI()};
 viewer.addEventListener("pointerdown",e=>{
-  if(e.target.closest(".vbar")||e.target.closest(".navBtn"))return;
+  if(e.target.closest(".vbar"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===1){dragging=true;moved=false;updateWindow();
@@ -828,6 +803,7 @@ document.querySelectorAll(".seg button").forEach(b=>{
       else{firstSpread=v;localStorage.setItem("ir-first-spread",v)}
       if(view==="viewer"){const page=(units[unitIdx]||[0])[0];
         buildTrack();setIdx(page,false)}}
+    else if(k==="spreadLine"){spreadLine=v;localStorage.setItem("ir-spread-line",v);applySpreadLine()}
     else if(k==="fit"){fitMode=v;localStorage.setItem("ir-fit",v);applyFit()}
     else if(k==="bg"){bgMode=v;localStorage.setItem("ir-bg",v);applyBg()}
     else if(k==="cols"){colsMode=v;localStorage.setItem("ir-cols",v);applyCols()}
@@ -836,7 +812,7 @@ document.querySelectorAll(".seg button").forEach(b=>{
       if(view==="album")openAlbumRefresh();else if(view==="home")showHome(true);
       return}
     refreshSegs()}});
-refreshSegs();
+refreshSegs();applySpreadLine();
 
 /* ---------- service worker / auto update ---------- */
 let swReg=null;
