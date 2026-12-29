@@ -159,7 +159,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v33";
+const VERSION="v34";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -197,12 +197,13 @@ function refreshSegs(){
 /* ---------- IndexedDB ---------- */
 let dbP=null;
 function db(){if(dbP)return dbP;dbP=new Promise((res,rej)=>{
-  const r=indexedDB.open("image-reader",2);
+  const r=indexedDB.open("image-reader",3);
   r.onupgradeneeded=e=>{const d=r.result;
     if(e.oldVersion<1){d.createObjectStore("albums",{keyPath:"id"});
       const s=d.createObjectStore("images",{keyPath:"id"});s.createIndex("albumId","albumId")}
     if(e.oldVersion<2){d.createObjectStore("thumbs",{keyPath:"id"});
-      const m=d.createObjectStore("imagemeta",{keyPath:"id"});m.createIndex("albumId","albumId")}};
+      const m=d.createObjectStore("imagemeta",{keyPath:"id"});m.createIndex("albumId","albumId")}
+    if(e.oldVersion<3){d.createObjectStore("display",{keyPath:"id"})}};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});return dbP}
 function tx(store,mode,fn){return db().then(d=>new Promise((res,rej)=>{
   const t=d.transaction(store,mode),s=t.objectStore(store);let out;
@@ -230,6 +231,49 @@ async function makeThumb(blob){
     const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;
     cv.getContext("2d").drawImage(bmp,0,0);bmp.close&&bmp.close();
     return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.72))}catch(_){return null}}
+/* v34: three sizes per image -- thumb (320px, grids), display
+   (long edge 1600px, page sliding), original (pinch zoom only).
+   Sliding decodes/composites the display size, which is far lighter
+   than the original, so paging stays smooth like a native reader. */
+async function makeDisplay(blob){
+  try{const bmp=await createImageBitmap(blob);
+    const scale=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    if(scale>=1){bmp.close&&bmp.close();return null} /* already small: original is the display size */
+    const cv=document.createElement("canvas");
+    cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
+    const cx=cv.getContext("2d");cx.imageSmoothingQuality="high";
+    cx.drawImage(bmp,0,0,cv.width,cv.height);bmp.close&&bmp.close();
+    return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85))}catch(_){return null}}
+async function mapLimit(items,limit,fn){
+  const out=new Array(items.length);let i=0;
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
+    while(i<items.length){const j=i++;out[j]=await fn(items[j])}}));
+  return out}
+let displayGenCache=new Map();
+function ensureDisplay(meta){ /* generate + save display size if missing */
+  if(displayGenCache.has(meta.id))return displayGenCache.get(meta.id);
+  const pr=(async()=>{
+    const d=await getOne("display",meta.id).catch(()=>null);
+    if(d&&d.blob)return d.blob;
+    const rec=await getOne("images",meta.id).catch(()=>null);
+    if(!rec)return null;
+    const db2=await makeDisplay(rec.blob);
+    if(db2)put("display",{id:meta.id,blob:db2}).catch(()=>{});
+    return db2})().catch(()=>null);
+  displayGenCache.set(meta.id,pr);return pr}
+/* existing albums: build display sizes in the background, a few at a
+   time and yielding between them, so first open after update is not
+   blocked; the viewer also generates on demand as a fallback */
+let displayMigrationStarted=false;
+async function migrateDisplays(){
+  if(displayMigrationStarted)return;displayMigrationStarted=true;
+  try{
+    const meta=await getAll("imagemeta").catch(()=>[]);
+    const have=new Set(await tx("display","readonly",st=>reqP(st.getAllKeys())).catch(()=>[]));
+    const missing=meta.filter(m=>!have.has(m.id));
+    for(const m of missing){
+      await ensureDisplay(m);
+      await new Promise(r=>setTimeout(r,30))}}catch(_){}}
 async function loadThumbInto(meta,im){
   const t=await getOne("thumbs",meta.id).catch(()=>null);
   if(t&&t.blob){im.src=cacheUrl("t:"+meta.id,t.blob);return}
@@ -246,6 +290,7 @@ async function deleteAlbum(albumId){
   await tx("images","readwrite",s=>{for(const i of ids)s.delete(i)});
   await tx("imagemeta","readwrite",s=>{for(const i of ids)s.delete(i)});
   await tx("thumbs","readwrite",s=>{for(const i of ids)s.delete(i)});
+  await tx("display","readwrite",s=>{for(const i of ids)s.delete(i)});
   await tx("albums","readwrite",s=>reqP(s.delete(albumId)))}
 
 /* ---------- state / navigation ---------- */
@@ -271,15 +316,49 @@ let objUrls=[];const urlCache=new Map();
 const decodedCache=new Map(),decodingCache=new Map(),thumbImgCache=new Map();
 let decodeQueue=[],cacheGen=0;
 function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[];urlCache.clear();blobCache.clear();thumbCache.clear();
-  decodedCache.clear();decodingCache.clear();thumbImgCache.clear();decodeQueue.length=0;cacheGen++}
+  decodedCache.clear();decodingCache.clear();thumbImgCache.clear();decodeQueue.length=0;cacheGen++;origCache.clear();origDecoding.clear();zoomOriginal=false;displayGenCache=new Map()}
 function cacheUrl(key,b){let u=urlCache.get(key);
   if(!u){u=URL.createObjectURL(b);urlCache.set(key,u);objUrls.push(u)}return u}
-const blobCache=new Map(); /* id -> Promise<url>, viewer loads blobs on demand */
+const blobCache=new Map(); /* id -> Promise<url> of DISPLAY size */
 function pageUrl(meta){
   if(!blobCache.has(meta.id))
-    blobCache.set(meta.id,getOne("images",meta.id)
-      .then(rec=>rec?cacheUrl(meta.id,rec.blob):"").catch(()=>""));
+    blobCache.set(meta.id,(async()=>{
+      const d=await getOne("display",meta.id).catch(()=>null);
+      if(d&&d.blob)return cacheUrl("d:"+meta.id,d.blob);
+      const gen=await ensureDisplay(meta);
+      if(gen)return cacheUrl("d:"+meta.id,gen);
+      const rec=await getOne("images",meta.id).catch(()=>null);
+      return rec?cacheUrl(meta.id,rec.blob):""})().catch(()=>""));
   return blobCache.get(meta.id)}
+const origCache=new Map(),origDecoding=new Map();let zoomOriginal=false;
+function decodeOriginal(pi){
+  if(origCache.has(pi))return Promise.resolve(origCache.get(pi));
+  if(origDecoding.has(pi))return origDecoding.get(pi);
+  if(!curImages[pi])return Promise.resolve(null);
+  const gen=cacheGen,meta=curImages[pi];
+  const pr=getOne("images",meta.id).then(rec=>{
+    if(!rec)return null;
+    const im=new Image();im.decoding="async";im.src=cacheUrl(meta.id,rec.blob);
+    return (im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>im);
+  }).then(im=>{origDecoding.delete(pi);
+    if(im&&gen===cacheGen)origCache.set(pi,im);return im})
+    .catch(()=>{origDecoding.delete(pi);return null});
+  origDecoding.set(pi,pr);return pr}
+/* pinch zoom swaps the current spread to originals; releasing zoom
+   swaps back to the light display size used for sliding */
+function setZoomOriginal(on){
+  if(zoomOriginal===on)return;zoomOriginal=on;
+  const pg=pageEls[unitIdx];if(!pg||!units[unitIdx])return;
+  units[unitIdx].forEach((pi,i)=>{
+    const slot=pg.children[i];if(!slot)return;
+    const fu=slot.children[1];if(!fu)return;
+    if(on){decodeOriginal(pi).then(im=>{
+      if(im&&zoomOriginal&&pageEls[unitIdx]===pg){
+        fu.classList.add("instant");fu.src=im.src;fu.classList.add("on");
+        requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}})}
+    else{const dc=decodedCache.get(pi);
+      if(dc){fu.classList.add("instant");fu.src=dc.src;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}}})}
 
 const thumbCache=new Map();
 function thumbUrl(meta){
@@ -461,11 +540,15 @@ async function importItems(items){ /* items: {path,rootName,name,blob} */
       const flush=async()=>{if(!batch.length)return;const b=batch;batch=[];batchBytes=0;
         for(let a=0;;a++){try{await putMany("images",b);
             await putMany("imagemeta",b.map(i=>({id:i.id,albumId:i.albumId,name:i.name,path:i.path,added:i.added,size:i.blob.size})));
-            /* thumbnails generated in parallel so grids never decode full images */
-            const thumbs=await Promise.all(b.map(async i=>{
-              const tb=await makeThumb(i.blob);return tb?{id:i.id,blob:tb}:null}));
-            const ok=thumbs.filter(Boolean);
-            if(ok.length)await putMany("thumbs",ok);
+            /* thumbnails + display sizes generated (limited parallel)
+               so grids and page sliding never decode originals */
+            const made=await mapLimit(b,4,async i=>{
+              const [tb,db2]=await Promise.all([makeThumb(i.blob),makeDisplay(i.blob)]);
+              return{tb:tb?{id:i.id,blob:tb}:null,db:db2?{id:i.id,blob:db2}:null}});
+            const okT=made.map(m=>m.tb).filter(Boolean);
+            const okD=made.map(m=>m.db).filter(Boolean);
+            if(okT.length)await putMany("thumbs",okT);
+            if(okD.length)await putMany("display",okD);
             break}
           catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,300*(a+1)))}}};
       for(const it of g.items){
@@ -765,23 +848,34 @@ function updatePill(){
   $("pagePill").textContent=(u.length>1?(u[0]+1)+"–"+(u[u.length-1]+1):(u[0]+1))+" / "+curImages.length}
 function cancelAnim(){if(animRaf)cancelAnimationFrame(animRaf);
   animRaf=0;animating=false;animDoneCb=null}
-function animateTo(target,onDone){
+function animateTo(target,onDone,initVel){
   cancelAnim();
   const from=trackX,dist=target-from;
   if(Math.abs(dist)<0.5){trackX=target;paintTrack();
     if(onDone)onDone();return}
-  /* v31: always the exact same 450ms easeOutQuart as a tap turn,
-     regardless of flick velocity or remaining distance. A fast flick
-     used to shorten this to ~370ms, which felt like the page snapped
-     over instantly instead of sliding smoothly like a tap. */
-  const dur=450;
+  /* v34: a little of the finger's velocity carries into the settle
+     (inertia, LINE-manga style), but capped hard so it never snaps
+     over instantly: duration only shrinks 450ms -> 340ms at most and
+     the initial slope is clamped. Tap turns (initVel 0) keep the
+     exact v31 450ms easeOutQuart feel. */
+  const vIn=Math.abs(initVel||0);
+  const dur=Math.max(340,450-Math.min(110,vIn*55));
   animating=true;animDoneCb=onDone||null;paintWindow(1);
   animUntil=performance.now()+dur;
   vel=0; /* consumed: a later tap/key turn must not inherit flick speed */
   const t0=performance.now(),dyFrom=dy;
+  /* cubic Hermite: start slope = carried velocity (clamped to stay
+     monotonic), end slope 0 for the long soft landing */
+  let m0=(initVel||0)*dur;
+  const mMax=2.6*Math.abs(dist);
+  if(Math.sign(m0)!==Math.sign(dist))m0=0;
+  m0=Math.sign(dist)*Math.min(Math.abs(m0),mMax);
   const step=now=>{
     const t=Math.min(1,(now-t0)/dur);
-    const e=1-Math.pow(1-t,4); /* easeOutQuart: fast start, long soft landing */
+    let e;
+    if(m0===0)e=1-Math.pow(1-t,4); /* easeOutQuart */
+    else{const t2=t*t,t3=t2*t;
+      e=(2*t3-3*t2+1)*0+(t3-2*t2+t)*(m0/dist)+(-2*t3+3*t2)*1}
     trackX=from+dist*e;dy=dyFrom*(1-e);paintTrack();
     if(t<1){animRaf=requestAnimationFrame(step);return}
     animRaf=0;animating=false;trackX=target;dy=0;paintTrack();
@@ -813,10 +907,12 @@ function renderTrack(anim){
   else{cancelAnim();trackX=baseX()+dx;paintTrack()}}
 function applyZoom(){
   const pg=pageEls[unitIdx];if(!pg)return;
-  pg.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")"}
+  pg.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")";
+  setZoomOriginal(scale>1.05)}
 function resetZoom(){scale=1;panX=0;panY=0;
-  pageEls.forEach(pg=>pg.style.transform="")}
-function setUnit(n,anim){
+  pageEls.forEach(pg=>pg.style.transform="");
+  setZoomOriginal(false)}
+function setUnit(n,anim,initVel){
   unitIdx=Math.max(0,Math.min(units.length-1,n));
   dx=0;dy=0;resetZoom();updatePill();
   /* before the first animation frame: make sure the incoming page (and
@@ -841,7 +937,7 @@ function setUnit(n,anim){
       localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
       localStorage.setItem("ir-lastidx-"+curAlbum.id,String(u[0]));
       localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}};
-  if(anim)animateTo(baseX(),after);
+  if(anim)animateTo(baseX(),after,initVel);
   else{cancelAnim();trackX=baseX();paintTrack();after()}}
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
@@ -944,9 +1040,11 @@ function endPointer(e){
      the speed-capped page has caught up yet */
   const fwd=dirMode==="right"?(dragTargetDx>w*0.18||vel>0.45):(dragTargetDx<-w*0.18||vel<-0.45);
   const back=dirMode==="right"?(dragTargetDx<-w*0.18||vel<-0.45):(dragTargetDx>w*0.18||vel>0.45);
-  if(fwd)setUnit(unitIdx+1,true);
-  else if(back)setUnit(unitIdx-1,true);
-  else{dx=0;dy=0;renderTrack(true)}}
+  /* carry a capped slice of finger velocity into the settle */
+  const inertiaVel=Math.sign(vel)*Math.min(Math.abs(vel),1.6)*0.55;
+  if(fwd)setUnit(unitIdx+1,true,inertiaVel);
+  else if(back)setUnit(unitIdx-1,true,inertiaVel);
+  else{dx=0;dy=0;animateTo(baseX(),null,inertiaVel)}}
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
 window.addEventListener("resize",()=>{refreshViewerW();if(view!=="viewer")return;
@@ -1029,7 +1127,7 @@ async function splitExistingAlbums(){
         if(!rest.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)));
         else{al.count=rest.length;await put("albums",al)}}}
   }catch(e){console.error(e)}}
-splitExistingAlbums().then(()=>showHome(true));
+splitExistingAlbums().then(()=>showHome(true)).then(()=>setTimeout(migrateDisplays,800));
 </script>
 </body>
 </html>
