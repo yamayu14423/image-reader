@@ -1,4 +1,4 @@
-const CACHE = "image-reader-v37";
+const CACHE = "image-reader-v38";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", e => {

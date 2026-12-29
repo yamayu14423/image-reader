@@ -53,9 +53,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
 /* iOS-style segmented control: a thumb slides sideways to the
    selected segment (settings + album sort) */
-.seg{position:relative;display:flex;gap:0;margin-bottom:14px;background:#21262d;border:1px solid #30363d;border-radius:99px;padding:3px}
-.seg .thumb{position:absolute;top:3px;bottom:3px;left:3px;border-radius:99px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
-.seg button{position:relative;z-index:1;flex:1;padding:8px 4px;font-size:13px;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s}
+.seg{position:relative;display:flex;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
+.seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
+.seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
+#albumSortSeg{margin:0 0 0 auto;width:150px;flex:none}
 .seg button.on{color:#fff;font-weight:600}
 #selbar{display:none;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 #selbar button:disabled{opacity:.45;cursor:default}
@@ -131,7 +132,7 @@ body.album-view main{padding-bottom:88px}
     <button class="primary" id="folderBtn">フォルダーを開く</button>
     <button id="zipBtn">ZIPを開く</button>
     <button id="bulkBtn">一括削除</button>
-    <div class="seg" id="albumSortSeg" style="margin:0;min-width:170px"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div>
+    <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
   <div id="selbar"><span class="n" id="selCount"></span>
@@ -180,7 +181,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v37";
+const VERSION="v38";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -323,7 +324,7 @@ function updateSegThumbs(){
     let th=seg.querySelector(".thumb");
     if(!th){th=document.createElement("div");th.className="thumb";seg.prepend(th)}
     const idx=Math.max(0,btns.findIndex(b=>b.classList.contains("on")));
-    th.style.width="calc((100% - 6px) / "+btns.length+")";
+    th.style.width="calc((100% - 4px) / "+btns.length+")";
     th.style.transform="translateX("+(idx*100)+"%)"})}
 function childrenOf(id){return albumList.filter(a=>a.parentId===id)}
 function totalCount(al,seen){
