@@ -34,7 +34,6 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .card .btns button{flex:1;padding:9px 0;font-size:14px}
 .openBtn{background:#1f6feb;border-color:#1f6feb;color:#fff}
 .delBtn{color:#f85149}
-.cell .del{position:absolute;top:4px;right:4px;z-index:2;background:rgba(13,17,23,.85);color:#f85149;border:1px solid #30363d;border-radius:8px;padding:4px 8px;font-size:12px}
 #menuBtn,#vMenu{font-size:14px;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:8px 14px}
 .empty{color:#8b949e;text-align:center;padding:60px 0;font-size:14px}
 #progress{position:fixed;inset:0;z-index:60;background:rgba(13,17,23,.88);display:none;align-items:center;justify-content:center}
@@ -48,7 +47,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 #settings{position:fixed;inset:0;z-index:50;display:none}
 #settings.on{display:block}
-#settings .panel{position:absolute;top:56px;right:12px;width:240px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#settings .panel{position:absolute;top:56px;right:12px;width:260px;max-height:calc(100dvh - 72px);overflow-y:auto;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
 #settings select{width:100%;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:8px;margin-bottom:14px}
 #settings button{width:100%;margin-bottom:8px}
@@ -90,12 +89,22 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 <input type="file" id="zipInput" accept=".zip,.cbz,application/zip" multiple hidden>
 
 <div id="settings"><div class="panel" id="settingsPanel">
-  <label>並び順</label>
-  <select id="sortSel"><option value="name">名前順</option><option value="added">追加順</option></select>
+  <label>ページの開き方</label>
+  <select id="dirSel"><option value="left">左開き（右へ進む）</option><option value="right">右開き（左へ進む・漫画）</option></select>
+  <label>画像の表示方法</label>
+  <select id="fitSel"><option value="contain">画面に合わせる</option><option value="width">幅に合わせる</option><option value="original">原寸</option></select>
+  <label>背景色</label>
+  <select id="bgSel"><option value="black">黒</option><option value="gray">ダークグレー</option><option value="white">白</option></select>
   <label>グリッド列数</label>
   <select id="colsSel"><option value="auto">自動</option><option value="2">2列</option><option value="3">3列</option><option value="4">4列</option><option value="5">5列</option></select>
-  <label>画像の表示方法</label>
-  <select id="fitSel"><option value="contain">画面に合わせる</option><option value="width">幅に合わせる</option></select>
+  <label>並び順</label>
+  <select id="sortSel"><option value="name">名前順</option><option value="added">追加順</option></select>
+  <label>UI自動非表示</label>
+  <select id="uiSel"><option value="1">1秒</option><option value="2">2秒</option><option value="3">3秒</option><option value="5">5秒</option><option value="0">消さない</option></select>
+  <label>ページ送りアニメーション</label>
+  <select id="animSel"><option value="on">あり（スライド）</option><option value="off">なし（パッと切り替え）</option></select>
+  <label>下スワイプで一覧に戻る</label>
+  <select id="swipeSel"><option value="on">あり</option><option value="off">なし</option></select>
   <button id="updateBtn">更新を確認</button>
   <div class="ver2" id="verLabel2"></div>
 </div></div>
@@ -118,7 +127,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 
 <script>
 "use strict";
-const VERSION="v18";
+const VERSION="v19";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -129,12 +138,24 @@ if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setIt
 $("sortSel").value=sortMode;
 let colsMode=localStorage.getItem("ir-cols")||"auto";
 let fitMode=localStorage.getItem("ir-fit")||"contain";
+let dirMode=localStorage.getItem("ir-dir")||"left";
+let bgMode=localStorage.getItem("ir-bg")||"black";
+let uiSec=localStorage.getItem("ir-ui")||"2";
+let animMode=localStorage.getItem("ir-anim")||"on";
+let swipeMode=localStorage.getItem("ir-swipe")||"on";
 $("colsSel").value=colsMode;$("fitSel").value=fitMode;
+$("dirSel").value=dirMode;$("bgSel").value=bgMode;$("uiSel").value=uiSec;
+$("animSel").value=animMode;$("swipeSel").value=swipeMode;
+function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
+  document.getElementById("viewer").style.background=bg}
+function applyDir(){document.getElementById("track").style.flexDirection=
+  dirMode==="right"?"row-reverse":"row"}
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
   g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
 function applyFit(){document.querySelectorAll(".page img").forEach(im=>{
-  if(fitMode==="width"){im.style.width="100%";im.style.maxHeight="none";im.style.objectFit="contain"}
-  else{im.style.width="";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
+  if(fitMode==="width"){im.style.width="100%";im.style.maxWidth="100%";im.style.maxHeight="none";im.style.objectFit="contain"}
+  else if(fitMode==="original"){im.style.width="auto";im.style.maxWidth="none";im.style.maxHeight="none";im.style.objectFit="none"}
+  else{im.style.width="";im.style.maxWidth="100%";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
 
 /* ---------- IndexedDB ---------- */
 let dbP=null;
@@ -231,12 +252,6 @@ async function openAlbum(al){
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
     cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
-    const del=document.createElement("button");del.className="del";del.textContent="削除";
-    del.onclick=async e=>{e.stopPropagation();
-      if(!confirm("この画像を削除しますか？"))return;
-      await tx("images","readwrite",st=>reqP(st.delete(img.id)));
-      toast("削除しました");openAlbumRefresh()};
-    cell.appendChild(del);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
   applyCols();
@@ -388,7 +403,7 @@ function buildTrack(){
   curImages.forEach(()=>{const p=document.createElement("div");p.className="page";
     const im=document.createElement("img");im.alt="";p.appendChild(im);
     track.appendChild(p);pageEls.push(im)});
-  updateWindow();applyFit()}
+  updateWindow();applyFit();applyDir();applyBg()}
 function updateWindow(){
   pageEls.forEach((im,i)=>{
     if(Math.abs(i-idx)<=1){if(!im.dataset.loaded){
@@ -396,8 +411,9 @@ function updateWindow(){
     else if(im.dataset.loaded){im.removeAttribute("src");delete im.dataset.loaded}})}
 function renderTrack(anim){
   const w=viewer.clientWidth;
-  track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
-  track.style.transform="translate("+(-idx*w+dx)+"px,"+dy+"px)";
+  track.style.transition=(anim&&animMode==="on")?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
+  const base=dirMode==="right"?idx*w:-idx*w;
+  track.style.transform="translate("+(base+dx)+"px,"+dy+"px)";
   $("pagePill").textContent=(idx+1)+" / "+curImages.length}
 function applyZoom(){
   const im=pageEls[idx];if(!im)return;
@@ -409,7 +425,7 @@ function setIdx(n,anim){
   if(curAlbum&&curImages[idx])
     localStorage.setItem("ir-last-"+curAlbum.id,curImages[idx].id)}
 function showUI(){ $("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
-  clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
+  clearTimeout(uiTimer);if(+uiSec>0)uiTimer=setTimeout(hideUI,+uiSec*1000)}
 function hideUI(){ $("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   clearTimeout(uiTimer)}
 function openViewer(i){
@@ -438,12 +454,6 @@ async function openAlbumRefresh(){ /* refresh grid highlight without pushing his
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
     cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
-    const del=document.createElement("button");del.className="del";del.textContent="削除";
-    del.onclick=async e=>{e.stopPropagation();
-      if(!confirm("この画像を削除しますか？"))return;
-      await tx("images","readwrite",st=>reqP(st.delete(img.id)));
-      toast("削除しました");openAlbumRefresh()};
-    cell.appendChild(del);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
   applyCols();
@@ -481,8 +491,9 @@ viewer.addEventListener("pointermove",e=>{
   if(scale>1){panX+=e.clientX-prevX;panY+=e.clientY-prevY;prevX=e.clientX;prevY=e.clientY;applyZoom();return}
   prevX=e.clientX;prevY=e.clientY;
   dx=mx;dy=0;
-  if((idx===0&&dx>0)||(idx===curImages.length-1&&dx<0))dx*=0.35; /* edge resistance */
-  if(my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
+  const atStart=dirMode==="right"?dx<0:dx>0, atEnd=dirMode==="right"?dx>0:dx<0;
+  if((idx===0&&atStart)||(idx===curImages.length-1&&atEnd))dx*=0.35; /* edge resistance */
+  if(swipeMode==="on"&&my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
   renderTrack(false)});
 function endPointer(e){
   if(!pointers.has(e.pointerId))return;
@@ -493,14 +504,16 @@ function endPointer(e){
   if(scale>1){if(scale<1.05)resetZoom();return}
   if(!moved){
     const x=e.clientX;
-    if(x<w*0.3)setIdx(idx-1,true);
-    else if(x>w*0.7)setIdx(idx+1,true);
+    if(x<w*0.3)setIdx(dirMode==="right"?idx+1:idx-1,true);
+    else if(x>w*0.7)setIdx(dirMode==="right"?idx-1:idx+1,true);
     else $("vtop").classList.contains("hidden")?showUI():hideUI();
     dx=0;dy=0;renderTrack(true);return}
   const my=e.clientY-startY,mx=e.clientX-startX;
-  if(my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
-  if(dx<-w*0.18||vel<-0.45)setIdx(idx+1,true);
-  else if(dx>w*0.18||vel>0.45)setIdx(idx-1,true);
+  if(swipeMode==="on"&&my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
+  const fwd=dirMode==="right"?(dx>w*0.18||vel>0.45):(dx<-w*0.18||vel<-0.45);
+  const back=dirMode==="right"?(dx<-w*0.18||vel<-0.45):(dx>w*0.18||vel>0.45);
+  if(fwd)setIdx(idx+1,true);
+  else if(back)setIdx(idx-1,true);
   else{dx=0;dy=0;renderTrack(true)}}
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
@@ -510,8 +523,8 @@ viewer.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
   if(view!=="viewer")return;
-  if(e.key==="ArrowRight")setIdx(idx+1,true);
-  else if(e.key==="ArrowLeft")setIdx(idx-1,true);
+  if(e.key==="ArrowRight")setIdx(dirMode==="right"?idx-1:idx+1,true);
+  else if(e.key==="ArrowLeft")setIdx(dirMode==="right"?idx+1:idx-1,true);
   else if(e.key==="Escape")goBack()});
 
 /* ---------- settings ---------- */
@@ -519,6 +532,13 @@ $("menuBtn").onclick=()=>$("settings").classList.toggle("on");
 $("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on")};
 $("settings").addEventListener("click",e=>{
   if(e.target===$("settings"))$("settings").classList.remove("on")});
+$("dirSel").onchange=e=>{dirMode=e.target.value;localStorage.setItem("ir-dir",dirMode);
+  applyDir();if(view==="viewer")renderTrack(false)};
+$("bgSel").onchange=e=>{bgMode=e.target.value;localStorage.setItem("ir-bg",bgMode);applyBg()};
+$("uiSel").onchange=e=>{uiSec=e.target.value;localStorage.setItem("ir-ui",uiSec);
+  if(view==="viewer"&&!$("vtop").classList.contains("hidden"))showUI()};
+$("animSel").onchange=e=>{animMode=e.target.value;localStorage.setItem("ir-anim",animMode)};
+$("swipeSel").onchange=e=>{swipeMode=e.target.value;localStorage.setItem("ir-swipe",swipeMode)};
 $("colsSel").onchange=e=>{colsMode=e.target.value;localStorage.setItem("ir-cols",colsMode);applyCols()};
 $("fitSel").onchange=e=>{fitMode=e.target.value;localStorage.setItem("ir-fit",fitMode);applyFit()};
 $("sortSel").onchange=async e=>{
