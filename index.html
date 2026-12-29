@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scrollbar-gutter:stable}
 html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
 button{font:inherit;color:inherit;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:8px 14px;cursor:pointer}
 button:active{background:#30363d}
@@ -19,24 +20,26 @@ header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;over
 .ver{color:#8b949e;font-size:12px;font-weight:400;margin-left:6px}
 main{padding:16px;max-width:1100px;margin:0 auto}
 .actions{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:stretch}
-/* v46: main and sub folder cards share one layout - same thumbnail
-   size, same description lines, buttons aligned at the bottom.
-   The subfolder count moved to a badge on the thumbnail so the
-   description reads exactly like a subfolder card ("N 枚" / date). */
-.card{content-visibility:auto;contain-intrinsic-size:200px 445px;display:flex;flex-direction:column;height:100%;background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:start}
+/* v47: main and sub folder cards share one layout and height.
+   No reserved blank space in the description (user: pack it in,
+   sizes there need not match); cards take their natural height
+   instead of stretching to the row. The subfolder count is a
+   badge on the thumbnail. */
+.card{content-visibility:auto;contain-intrinsic-size:200px 440px;display:flex;flex-direction:column;background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
 .card .thumb{position:relative;flex:none;aspect-ratio:3/4;background:#21262d;display:flex;align-items:center;justify-content:center}
 .card img{width:100%;height:100%;object-fit:cover;display:block}
 .card .subBadge{position:absolute;top:8px;left:8px;background:rgba(13,17,23,.82);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:3px 9px;font-size:11px;line-height:1.4;pointer-events:none}
-.card .meta{padding:10px 12px 8px}
-.card .name{font-size:14px;font-weight:600;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .count,.card .date{color:#8b949e;font-size:12px;line-height:1.5;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .meta{padding:8px 12px 6px}
+.card .name{font-size:14px;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .count,.card .date{color:#8b949e;font-size:12px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .count{margin-top:2px}
 .imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .imggrid .cell{content-visibility:auto;contain-intrinsic-size:110px 147px;aspect-ratio:3/4;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;cursor:pointer;position:relative}
 .imggrid img{width:100%;height:100%;object-fit:cover;display:block}
 .imggrid .cell.last{outline:2px solid #4493f8;outline-offset:-2px}
-.card .btns{display:flex;gap:8px;padding:0 12px 12px}
+.card .btns{display:flex;gap:8px;padding:0 12px 12px;margin-top:auto}
+.card .contBtn+.btns{margin-top:0}
 .card .btns button{flex:1;padding:9px 0;font-size:14px}
 .openBtn{background:#1f6feb;border-color:#1f6feb;color:#fff}
 .delBtn{color:#f85149}
@@ -99,10 +102,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 body.selecting .card .check{display:flex;color:transparent}
 body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#fff;color:#fff;font-weight:700}
 .card{position:relative}
-/* fixed two-line height, space kept even when hidden (a main folder
-   with no direct images) so every card lines up the same */
+/* two-line continue button; when a folder has no direct images it
+   is removed entirely (no blank space kept) */
 .contBtn{width:calc(100% - 24px);margin:auto 12px 10px;padding:9px 0;font-size:14px;line-height:1.5;min-height:62px}
-.contBtn.ghost{visibility:hidden}
+.contBtn.ghost{display:none}
 .contBtn span{display:block}
 #settings button{width:100%;margin-bottom:8px}
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
@@ -183,7 +186,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 <div id="settings" aria-hidden="true"><div class="panel" id="settingsPanel">
 <button id="settingsCloseBtn" aria-label="設定を閉じる" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 <label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
-<label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
+<label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="on">あり</button><button data-k="spread" data-v="off">なし</button></div>
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
 <label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
@@ -222,7 +225,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v46";
+const VERSION="v47";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -507,7 +510,8 @@ function buildAlbumCard(al){
   const lv=localStorage.getItem("ir-lastview-"+al.id);
   const hasRead=!!localStorage.getItem("ir-last-"+al.id);
   dt.textContent=hasRead&&lv?"最終閲覧 "+fmtDate(lv)
-    :al.created?"追加日 "+fmtDate(al.created):" ";
+    :al.created?"追加日 "+fmtDate(al.created):"";
+  if(!dt.textContent)dt.style.display="none";
   const paintCount=()=>{ct.textContent=totalCount(al)+" 枚"};
   paintCount();
   meta.append(nm,ct,dt);card.append(th,meta);
