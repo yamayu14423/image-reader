@@ -53,10 +53,16 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #settings label{display:block;font-size:13px;color:#8b949e;margin:0 0 6px}
 /* iOS-style segmented control: a thumb slides sideways to the
    selected segment (settings + album sort) */
-.seg{position:relative;display:flex;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
-.seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
+.seg{position:relative;display:flex;align-items:stretch;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
+.seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
 .seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
 #albumSortSeg{margin:0 0 0 auto;width:150px;flex:none}
+/* settings segs hug their labels instead of stretching full panel width;
+   the width/margin reset also stops "#settings button" (width:100%,
+   margin-bottom:8px) leaking in, which pushed the text 4px above center */
+#settings .seg{width:fit-content;max-width:100%}
+#settings .seg button{width:auto;margin:0;flex:0 0 auto;min-width:72px;padding:0 14px}
+#settings .seg[data-seg="cols"] button{min-width:44px;padding:0 10px}
 .seg button.on{color:#fff;font-weight:600}
 #selbar{display:none;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 #selbar button:disabled{opacity:.45;cursor:default}
@@ -181,7 +187,7 @@ body.album-view main{padding-bottom:88px}
 
 <script>
 "use strict";
-const VERSION="v38";
+const VERSION="v39";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -324,8 +330,12 @@ function updateSegThumbs(){
     let th=seg.querySelector(".thumb");
     if(!th){th=document.createElement("div");th.className="thumb";seg.prepend(th)}
     const idx=Math.max(0,btns.findIndex(b=>b.classList.contains("on")));
-    th.style.width="calc((100% - 4px) / "+btns.length+")";
-    th.style.transform="translateX("+(idx*100)+"%)"})}
+    /* fit-content settings segs have unequal segment widths, so the
+       thumb follows the selected button's real position/size */
+    const btn=btns[idx];
+    if(btn.offsetWidth){
+      th.style.width=btn.offsetWidth+"px";
+      th.style.transform="translateX("+(btn.offsetLeft-btns[0].offsetLeft)+"px)"}})}
 function childrenOf(id){return albumList.filter(a=>a.parentId===id)}
 function totalCount(al,seen){
   seen=seen||new Set();if(seen.has(al.id))return 0;seen.add(al.id);
