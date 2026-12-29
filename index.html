@@ -19,9 +19,16 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px
 header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ver{color:#8b949e;font-size:12px;font-weight:400;margin-left:6px}
 main{padding:16px;max-width:1100px;margin:0 auto}
-/* v49: folder open/back transitions fade+slide #content only, so
-   the header and the bulk/sort row stay put */
-#content{will-change:opacity,transform}
+/* v51: folder open/back/home/prev/next transitions are slide-only
+   (no fade, so brightness never changes): the outgoing screen is
+   cloned into a fixed layer and both layers slide sideways together
+   while #content is re-rendered underneath. The header and the
+   bulk/sort row stay put. overflow-x:clip keeps the slide from
+   creating a horizontal scrollbar without breaking the sticky header. */
+html,body{overflow-x:clip}
+#content{will-change:transform}
+.navGhost{position:fixed;z-index:15;background:#0d1117;pointer-events:none;overflow:hidden;will-change:transform}
+.navGhost *{content-visibility:visible!important}
 .importRow{transition:opacity .2s ease}
 /* v50: bulk-delete + sort segment share the SAME row (same height)
    as the import buttons: import on the left, bulk + sort pushed to
@@ -176,6 +183,27 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
 #pagePill.hidden{opacity:0;pointer-events:none}
 #viewer{height:100dvh}
+/* v52: vertical (webtoon-style) reading: one continuous native
+   scroll column. Thumbnails paint first so each page has its real
+   aspect ratio, full images fade in only after decoding. */
+#verticalTrack{display:none;position:relative;height:100dvh;overflow-y:auto;overflow-x:hidden;touch-action:pan-y pinch-zoom;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#verticalTrack::-webkit-scrollbar{display:none}
+#viewer.vertical #track{display:none}
+#viewer.vertical #verticalTrack{display:block}
+.vpage{position:relative;width:min(100%,900px);margin:0 auto;background:inherit;min-height:55dvh}
+.vpage img.thumbImg{display:block;width:100%;height:auto;pointer-events:none}
+.vpage img.fullImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .22s linear;pointer-events:none}
+.vpage img.fullImg.on{opacity:1}
+.vpage.full-on img.thumbImg{visibility:hidden}
+.vpage.loaded{min-height:0}
+/* v52: prev/next folder buttons, shown with the viewer UI on a
+   center tap; tapping one jumps straight into that folder at its
+   saved reading position (first page when unread) */
+#vFolderNav{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;gap:10px;width:min(520px,94vw);transition:opacity .25s}
+#vFolderNav.hidden{opacity:0;pointer-events:none}
+#vFolderNav button{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:12px;color:#e6edf3;touch-action:manipulation}
+#vFolderNav button:active{background:rgba(48,54,61,.95)}
+#vFolderNav button:disabled{opacity:.38;cursor:default}
 /* v45: folder navigation bar (always shown while browsing) - up one level / home / prev / next album
    are separate buttons (the old single button said "home" but only
    went up one level) */
@@ -216,6 +244,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <div id="settings" aria-hidden="true"><div class="panel" id="settingsPanel">
 <button id="settingsCloseBtn" aria-label="設定を閉じる" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+<label>読み方</label><div class="seg" data-seg="readMode"><button data-k="readMode" data-v="horizontal">横読み</button><button data-k="readMode" data-v="vertical">縦読み</button></div>
 <label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
 <label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="on">あり</button><button data-k="spread" data-v="off">なし</button></div>
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
@@ -246,17 +275,22 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 </nav>
 <div id="viewer">
   <div id="track"></div>
+  <div id="verticalTrack"></div>
   <div class="vbar hidden" id="vtop">
     <button class="iconbtn" id="vBack">←</button>
     <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <button id="pagePill" class="hidden"></button>
+  <div id="vFolderNav" class="hidden">
+    <button id="vPrevFolderBtn">前のフォルダー</button>
+    <button id="vNextFolderBtn">次のフォルダー</button>
+  </div>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const VERSION="v50";
+const VERSION="v52";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -271,6 +305,8 @@ let bgMode=localStorage.getItem("ir-bg")||"black";
 let spreadMode=localStorage.getItem("ir-spread")||"off";
 let firstSpread=localStorage.getItem("ir-first-spread")||"yes";
 let spreadLine=localStorage.getItem("ir-spread-line")||"off";
+let readMode=localStorage.getItem("ir-read-mode")||"horizontal";
+function isVertical(){return readMode==="vertical"}
 function applySpreadLine(){document.body.classList.toggle("spread-line",spreadLine==="on")}
 const uiSec=2,animMode="on",swipeMode="on";
 function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
@@ -283,7 +319,7 @@ function applyDir(){document.body.classList.toggle("dir-right",dirMode==="right"
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
   g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
 function refreshSegs(){
-  const vals={dir:dirMode,spread:spreadMode,spreadLine,firstSpread,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
+  const vals={readMode,dir:dirMode,spread:spreadMode,spreadLine,firstSpread,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
   document.querySelectorAll("#settings .seg button").forEach(b=>{
     b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)});
   updateSegThumbs()}
@@ -331,7 +367,7 @@ async function makeThumb(blob){
 async function mapLimit(items,limit,fn){
   const out=new Array(items.length);let i=0;
   await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
-    while(i<items.length){const j=i++;out[j]=await fn(items[j])}}));
+    while(i<items.length){const j=i++;out[j]=await fn(items[j],j)}}));
   return out}
 async function loadThumbInto(meta,im){
   const t=await getOne("thumbs",meta.id).catch(()=>null);
@@ -372,21 +408,41 @@ const sleepMs=ms=>new Promise(r=>setTimeout(r,ms));
 async function transitionTo(dir,renderFn){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches){await renderFn();return}
   const token=++navAnim,c=$("content");
-  /* v49: a bit faster than v48, still one continuous motion:
-     short fade-out, soft fade-in, not a two-step pop */
-  c.style.transition="opacity .09s ease-in,transform .09s ease-in";
-  c.style.opacity="0";c.style.transform="translate3d("+(-18*dir)+"px,0,0)";
-  await sleepMs(95);
-  if(token!==navAnim)return;
-  window.scrollTo(0,0);
-  await renderFn();
-  if(token!==navAnim)return;
+  /* v51: slide only, no fade (the fade's brightness change hurt the
+     user's eyes). Clone the outgoing screen into a fixed layer, render
+     the new screen underneath it, then slide both sideways together:
+     opening moves left with the new screen entering from the right,
+     back/home the reverse, prev/next in their direction. Opacity is
+     never touched, so the screen brightness stays constant. */
+  document.querySelectorAll(".navGhost").forEach(g=>g.remove());
+  c.style.transition="";c.style.opacity="";c.style.transform="";c.style.visibility="";
+  const rect=c.getBoundingClientRect();
+  const ghost=c.cloneNode(true);
+  ghost.removeAttribute("id");ghost.className="navGhost";ghost.setAttribute("aria-hidden","true");
+  ghost.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+  ghost.style.left=rect.left+"px";ghost.style.top=rect.top+"px";
+  ghost.style.width=rect.width+"px";ghost.style.height=rect.height+"px";
+  document.body.appendChild(ghost);
+  /* the ghost covers the old screen exactly, so hiding #content while
+     it re-renders is invisible */
+  c.style.visibility="hidden";c.style.pointerEvents="none";
+  try{
+    window.scrollTo(0,0);
+    await renderFn();
+  }catch(err){
+    ghost.remove();c.style.visibility="";c.style.pointerEvents="";throw err}
+  if(token!==navAnim){ghost.remove();return}
+  const dist=c.offsetWidth+16;
   c.style.transition="none";
-  c.style.opacity="0";c.style.transform="translate3d("+(18*dir)+"px,0,0)";
+  c.style.transform="translate3d("+(dist*dir)+"px,0,0)";
+  c.style.visibility="";
   void c.offsetWidth;
-  c.style.transition="opacity .24s cubic-bezier(.22,.61,.36,1),transform .24s cubic-bezier(.22,.61,.36,1)";
-  c.style.opacity="1";c.style.transform="translate3d(0,0,0)";
-  setTimeout(()=>{if(token===navAnim){c.style.transition="";c.style.opacity="";c.style.transform=""}},270)}
+  const slide="transform .32s cubic-bezier(.22,.61,.36,1)";
+  c.style.transition=slide;ghost.style.transition=slide;
+  c.style.transform="translate3d(0,0,0)";
+  ghost.style.transform="translate3d("+(-dist*dir)+"px,0,0)";
+  setTimeout(()=>{ghost.remove();
+    if(token===navAnim){c.style.transition="";c.style.transform="";c.style.pointerEvents=""}},350)}
 window.addEventListener("popstate",async e=>{
   /* sync to the history depth so jumping straight home from a deep
      album (history.go(-n)) unwinds the whole stack at once */
@@ -919,7 +975,9 @@ async function unzipImages(file){
   return items}
 
 /* ---------- viewer: slide paging ---------- */
-const viewer=$("viewer"),track=$("track");
+const viewer=$("viewer"),track=$("track"),verticalTrack=$("verticalTrack");
+let verticalEls=[],verticalObserver=null,verticalScrollRaf=0;
+let verticalProgrammaticUntil=0,verticalUserTouched=false,viewerFolderSwitching=false,verticalAnchorPage=-1;
 let idx=0,dx=0,dy=0,scale=1,panX=0,panY=0;
 let pointers=new Map(),dragging=false,startX=0,startY=0,lastX=0,lastT=0,vel=0,moved=false;
 let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0,moveRaf=0;
@@ -962,20 +1020,79 @@ function flushFullSwaps(){swapTimer=null;
   const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
   pis.forEach(pi=>applyFullToDomNow(pi))}
 function buildUnits(){
-  effSpread=spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
+  effSpread=!isVertical()&&spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
   units=[];
   if(!effSpread){curImages.forEach((_,i)=>units.push([i]));return}
   let i=0;
   if(firstSpread!=="yes"&&curImages.length){units.push([0]);i=1}
   for(;i<curImages.length;i+=2)
     units.push(i+1<curImages.length?[i,i+1]:[i])}
+function saveReadingPosition(pi){
+  if(!curAlbum||!curImages[pi])return;
+  localStorage.setItem("ir-last-"+curAlbum.id,curImages[pi].id);
+  localStorage.setItem("ir-lastidx-"+curAlbum.id,String(pi));
+  localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}
+function loadVerticalFull(pi){
+  const el=verticalEls[pi];if(!el||el.dataset.fullLoading)return;
+  el.dataset.fullLoading="1";
+  decodeFull(pi).then(im=>{
+    if(!im||!el.isConnected||verticalEls[pi]!==el)return;
+    const fu=el.querySelector(".fullImg");
+    fu.src=im.src;fu.classList.add("on");el.classList.add("full-on")})
+    .catch(()=>{delete el.dataset.fullLoading})}
+function buildVerticalTrack(){
+  track.innerHTML="";pageEls.length=0;paintCenter=-999;paintRadius=-1;
+  if(verticalObserver)verticalObserver.disconnect();
+  verticalTrack.innerHTML="";verticalEls=[];verticalUserTouched=false;verticalAnchorPage=-1;
+  const els=curImages.map((meta,pi)=>{
+    const pg=document.createElement("div");pg.className="vpage";pg.dataset.page=pi;
+    const th=document.createElement("img");th.className="thumbImg";th.alt="";th.dataset.page=pi;
+    th.onload=()=>pg.classList.add("loaded");
+    const fu=document.createElement("img");fu.className="fullImg";fu.alt="";fu.dataset.page=pi;
+    const tc=thumbImgCache.get(pi);if(tc)th.src=tc.src;
+    const dc=decodedCache.get(pi);
+    if(dc){fu.src=dc.src;fu.classList.add("on");pg.classList.add("full-on");pg.dataset.fullLoading="1"}
+    pg.append(th,fu);verticalTrack.appendChild(pg);
+    if(th.complete&&th.naturalWidth)pg.classList.add("loaded");
+    return pg});
+  verticalEls=els;
+  /* thumbnails give every page its aspect ratio; load them with a
+     small concurrency cap so opening a big folder stays smooth */
+  mapLimit(curImages,4,async(meta,pi)=>{
+    const el=els[pi];if(!el||!el.isConnected)return;
+    const th=el.querySelector(".thumbImg");
+    if(th.src)return;
+    const url=await thumbUrl(meta).catch(()=>"");
+    if(url&&el.isConnected&&verticalEls[pi]===el&&!th.src)th.src=url}).catch(()=>{});
+  verticalObserver=new IntersectionObserver(es=>{
+    for(const e of es)if(e.isIntersecting)loadVerticalFull(+e.target.dataset.page)
+  },{root:verticalTrack,rootMargin:"1400px 0px"});
+  els.forEach(el=>verticalObserver.observe(el));
+  applyBg();updateViewerFolderNav()}
+function scrollVerticalToPage(pi,behavior){
+  const el=verticalEls[pi];if(!el)return;
+  verticalAnchorPage=pi;verticalUserTouched=false;
+  verticalProgrammaticUntil=Date.now()+(behavior==="smooth"?700:900);
+  el.scrollIntoView({block:"start",behavior:behavior||"auto"});
+  if(behavior!=="smooth"){
+    /* thumbnail heights settle a moment after opening; re-anchor to
+       the target page unless the user has already started scrolling */
+    [80,240,520].forEach(ms=>setTimeout(()=>{
+      if(view==="viewer"&&isVertical()&&verticalAnchorPage===pi&&!verticalUserTouched&&el.isConnected){
+        verticalProgrammaticUntil=Date.now()+900;
+        el.scrollIntoView({block:"start",behavior:"auto"})}},ms))}}
 function buildTrack(){
   buildUnits();
+  viewer.classList.toggle("vertical",isVertical());
+  if(isVertical()){buildVerticalTrack();return}
+  if(verticalObserver){verticalObserver.disconnect();verticalObserver=null}
+  verticalTrack.innerHTML="";verticalEls=[];
   track.innerHTML="";pageEls.length=0;paintCenter=-999;paintRadius=-1;
   units.forEach(u=>{const pg=document.createElement("div");
     pg.className="page"+(effSpread?" spread":"")+(u.length===1?" single":"");
     u.forEach(pi=>{const slot=document.createElement("div");slot.className="slot";
       const th=document.createElement("img");th.className="thumbImg";th.alt="";th.dataset.page=pi;
+    th.onload=()=>pg.classList.add("loaded");
       const fu=document.createElement("img");fu.className="fullImg";fu.alt="";fu.dataset.page=pi;
       /* already-decoded images are painted synchronously: no dark frame */
       const tc=thumbImgCache.get(pi);if(tc)th.src=tc.src;
@@ -1196,7 +1313,12 @@ function resetZoom(){scale=1;panX=0;panY=0;
   setZoomOriginal(false)}
 function setUnit(n,anim,initVel){
   unitIdx=Math.max(0,Math.min(units.length-1,n));
-  dx=0;dy=0;resetZoom();updatePill();
+  idx=(units[unitIdx]||[0])[0];
+  dx=0;dy=0;resetZoom();updatePill();updateViewerFolderNav();
+  if(isVertical()){
+    saveReadingPosition(idx);
+    scrollVerticalToPage(idx,anim?"smooth":"auto");
+    return}
   /* before the first animation frame: make sure the incoming page (and
      its neighbours) are painted and, if already decoded, showing the
      full image -- so nothing changes appearance during or after the
@@ -1215,23 +1337,83 @@ function setUnit(n,anim,initVel){
   const u=units[unitIdx];
   const after=()=>{
     updateWindow();
-    if(curAlbum&&u&&curImages[u[0]]){
-      localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
-      localStorage.setItem("ir-lastidx-"+curAlbum.id,String(u[0]));
-      localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}};
+    if(u)saveReadingPosition(u[0])};
   if(anim)animateTo(baseX(),after,initVel);
   else{cancelAnim();trackX=baseX();paintTrack();after()}}
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
   setUnit(u<0?0:u,anim)}
 function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
+  updateViewerFolderNav();$("vFolderNav").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
 function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
+  $("vFolderNav").classList.add("hidden");
   clearTimeout(uiTimer)}
+function readableAlbum(al,seen){
+  seen=seen||new Set();if(!al||seen.has(al.id))return null;seen.add(al.id);
+  if((al.count||0)>0)return al;
+  for(const c of childrenOf(al.id)){const r=readableAlbum(c,seen);if(r)return r}
+  return null}
+function viewerFolderTarget(delta){
+  if(!curAlbum)return null;
+  const sibs=albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null));
+  const i=sibs.findIndex(a=>a.id===curAlbum.id);
+  if(i<0)return null;
+  for(let j=i+delta;j>=0&&j<sibs.length;j+=delta){
+    const readable=readableAlbum(sibs[j]);
+    if(readable)return{root:sibs[j],album:readable}}
+  return null}
+function updateViewerFolderNav(){
+  const prev=viewerFolderTarget(-1),next=viewerFolderTarget(1);
+  const pb=$("vPrevFolderBtn"),nb=$("vNextFolderBtn");
+  if(!pb||!nb)return;
+  pb.disabled=!prev;nb.disabled=!next;
+  pb.title=prev?prev.album.name:"";nb.title=next?next.album.name:"";
+  pb.setAttribute("aria-label",prev?"前のフォルダー："+prev.album.name:"前のフォルダー");
+  nb.setAttribute("aria-label",next?"次のフォルダー："+next.album.name:"次のフォルダー")}
+async function goViewerFolder(delta){
+  if(viewerFolderSwitching||view!=="viewer")return;
+  const target=viewerFolderTarget(delta);
+  if(!target)return;
+  viewerFolderSwitching=true;
+  try{
+    const images=await albumMeta(target.album.id);
+    if(!images.length){toast("画像がありません");return}
+    /* resume where that folder was left off; unread folders start
+       at the first page. The saved image id wins over the index so
+       a sort-order change cannot land on the wrong page. */
+    let resume=0;
+    const lastId=localStorage.getItem("ir-last-"+target.album.id);
+    const byId=lastId?images.findIndex(im=>im.id===lastId):-1;
+    if(byId>=0)resume=byId;
+    else{const li=+(localStorage.getItem("ir-lastidx-"+target.album.id)||0);
+      if(li>0&&li<images.length)resume=li}
+    /* sideways move like the grid nav: replace the album entry under
+       the viewer (plus any intermediate folders) so back still goes
+       up one level from the new folder */
+    const chain=[];let node=target.album;
+    while(node&&node.id!==target.root.id){
+      chain.unshift(node);
+      node=albumList.find(a=>a.id===node.parentId)}
+    chain.unshift(target.root);
+    const albumPos=navStack.length-2;
+    if(albumPos>=1&&navStack[albumPos].t==="album"){
+      navStack.splice(albumPos,1,...chain.map(a=>({t:"album",id:a.id})));
+      history.replaceState({d:navStack.length},"")}
+    revokeUrls();
+    curAlbum=target.album;curImages=images;
+    $("title").textContent=target.album.name;
+    $("vtitle").textContent=target.album.name;
+    localStorage.setItem("ir-lastview-"+target.album.id,String(Date.now()));
+    hideUI();buildTrack();setIdx(resume,false);showUI();
+  }finally{viewerFolderSwitching=false;updateViewerFolderNav()}}
+for(const [id,delta] of [["vPrevFolderBtn",-1],["vNextFolderBtn",1]]){
+  $(id).addEventListener("pointerdown",e=>e.stopPropagation());
+  $(id).addEventListener("click",e=>{e.stopPropagation();goViewerFolder(delta)})}
 function openViewer(i){
   view="viewer";pushNav({t:"viewer"});
   $("vtitle").textContent=curAlbum?curAlbum.name:"";
-  viewer.classList.add("on");refreshViewerW();hideUI();updateGridNav();
+  viewer.classList.add("on");refreshViewerW();hideUI();updateGridNav();updateViewerFolderNav();
   buildTrack();setIdx(i,false)}
 function closeViewer(fromPop){goBack()}
 $("pagePill").onclick=e=>{e.stopPropagation();
@@ -1239,8 +1421,46 @@ $("pagePill").onclick=e=>{e.stopPropagation();
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
   showUI()};
 
+verticalTrack.addEventListener("scroll",()=>{
+  if(view!=="viewer"||!isVertical()||verticalScrollRaf)return;
+  verticalScrollRaf=requestAnimationFrame(()=>{
+    verticalScrollRaf=0;
+    if(view!=="viewer"||!isVertical()||!verticalEls.length)return;
+    /* while anchoring to a resume/jump target, thumbnail heights are
+       still settling; intermediate scroll positions must not steal
+       the current page (or the saved resume position) */
+    if(verticalAnchorPage>=0&&!verticalUserTouched){
+      if(Date.now()<=verticalProgrammaticUntil)return;
+      verticalAnchorPage=-1}
+    const st=verticalTrack.scrollTop;
+    let pi;
+    if(st+verticalTrack.clientHeight>=verticalTrack.scrollHeight-2)
+      pi=verticalEls.length-1;
+    else{
+      const probe=st+verticalTrack.clientHeight*0.45;
+      let lo=0,hi=verticalEls.length-1;pi=0;
+      while(lo<=hi){const mid=(lo+hi)>>1;
+        if(verticalEls[mid].offsetTop<=probe){pi=mid;lo=mid+1}else hi=mid-1}}
+    if(pi!==idx){idx=pi;unitIdx=pi;updatePill();
+      if(Date.now()>verticalProgrammaticUntil)saveReadingPosition(pi)}})
+},{passive:true});
+let vTap=null;
+verticalTrack.addEventListener("pointerdown",e=>{
+  verticalUserTouched=true;verticalAnchorPage=-1;
+  vTap={x:e.clientX,y:e.clientY,t:performance.now()}});
+verticalTrack.addEventListener("wheel",()=>{
+  verticalUserTouched=true;verticalAnchorPage=-1},{passive:true});
+verticalTrack.addEventListener("pointerup",e=>{
+  if(!vTap)return;
+  const moved=Math.hypot(e.clientX-vTap.x,e.clientY-vTap.y);
+  const dt=performance.now()-vTap.t;vTap=null;
+  if(moved>10||dt>400)return;
+  const w=viewerW||refreshViewerW();
+  if(e.clientX>=w*0.3&&e.clientX<=w*0.7)
+    $("vtop").classList.contains("hidden")?showUI():hideUI()});
 viewer.addEventListener("pointerdown",e=>{
-  if(e.target.closest(".vbar"))return;
+  if(e.target.closest(".vbar")||e.target.closest("#vFolderNav")||
+     e.target.closest("#pagePill")||e.target.closest("#verticalTrack"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===1){dragging=true;moved=false;paintWindow();
@@ -1305,16 +1525,19 @@ function endPointer(e){
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
 window.addEventListener("resize",()=>{refreshViewerW();if(view!=="viewer")return;
+  if(isVertical()){scrollVerticalToPage(idx,"auto");return}
   const eff=spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
   if(eff!==effSpread){const page=(units[unitIdx]||[0])[0];
     buildTrack();setIdx(page,false)}
   else renderTrack(false)});
-viewer.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();
+viewer.addEventListener("wheel",e=>{if(isVertical()||!e.ctrlKey)return;e.preventDefault();
   scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&$("settings").classList.contains("on")){closeSettings();return}
   if(view!=="viewer")return;
+  if(isVertical()&&(e.key==="ArrowDown"||e.key==="PageDown")){e.preventDefault();setUnit(unitIdx+1,true);return}
+  if(isVertical()&&(e.key==="ArrowUp"||e.key==="PageUp")){e.preventDefault();setUnit(unitIdx-1,true);return}
   if(e.key==="ArrowRight")setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
   else if(e.key==="ArrowLeft")setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
   else if(e.key==="Escape")goBack()});
@@ -1338,7 +1561,9 @@ $("settings").addEventListener("click",e=>{
 document.querySelectorAll("#settings .seg button").forEach(b=>{
   b.onclick=async()=>{
     const k=b.dataset.k,v=b.dataset.v;
-    if(k==="dir"){dirMode=v;localStorage.setItem("ir-dir",v);applyDir();updateGridNav();
+    if(k==="readMode"){readMode=v;localStorage.setItem("ir-read-mode",v);
+      if(view==="viewer"){const page=idx;buildTrack();setIdx(page,false)}}
+    else if(k==="dir"){dirMode=v;localStorage.setItem("ir-dir",v);applyDir();updateGridNav();
       if(view==="viewer")renderTrack(false)}
     else if(k==="spread"||k==="firstSpread"){
       if(k==="spread"){spreadMode=v;localStorage.setItem("ir-spread",v)}
