@@ -158,7 +158,7 @@ body.album-view main{padding-bottom:104px}
 
 <script>
 "use strict";
-const VERSION="v31";
+const VERSION="v32";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -567,6 +567,31 @@ let pinchDist=0,pinchScale=1,uiTimer=null,prevX=0,prevY=0,moveRaf=0;
 const pageEls=[];let units=[],unitIdx=0,effSpread=false;
 let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
 let trackX=0,animRaf=0,animating=false,animDoneCb=null,dragOffset0=0;
+let dragTargetDx=0,dragTargetDy=0,followRaf=0,followLastT=0;
+/* v32: while swiping, the page chases the finger's target position at
+   a fixed maximum speed instead of mirroring the finger 1:1, tuned to
+   LINE-manga paging feel: one screen width per ~320ms at most, so a
+   fast flick can no longer make the page jump over instantly, while
+   a slow drag is below the cap and still follows the finger exactly.
+   On release it settles with the same 450ms easeOutQuart as a tap. */
+function stopFollow(){if(followRaf)cancelAnimationFrame(followRaf);followRaf=0}
+function followStep(now){
+  followRaf=0;
+  if(!dragging||scale>1)return;
+  const dt=Math.min(50,Math.max(0,now-followLastT));followLastT=now;
+  const maxStep=viewer.clientWidth/320*dt; /* fixed speed cap */
+  const ddx=dragTargetDx-dx,ddy=dragTargetDy-dy;
+  if(Math.abs(ddx)<=maxStep)dx=dragTargetDx;
+  else dx+=Math.sign(ddx)*maxStep;
+  if(Math.abs(ddy)<=maxStep)dy=dragTargetDy;
+  else dy+=Math.sign(ddy)*maxStep;
+  renderTrack(false);
+  if(dx!==dragTargetDx||dy!==dragTargetDy)
+    followRaf=requestAnimationFrame(followStep)}
+function startFollow(){
+  if(followRaf)return;
+  followLastT=performance.now();
+  followRaf=requestAnimationFrame(followStep)}
 function flushFullSwaps(){swapTimer=null;
   const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
   pis.forEach(pi=>applyFullToDomNow(pi))}
@@ -835,8 +860,8 @@ viewer.addEventListener("pointerdown",e=>{
   if(pointers.size===1){dragging=true;moved=false;paintWindow();
     cancelAnim(); /* grabbing mid-slide keeps the exact current offset */
     dragOffset0=trackX-baseX();
-    startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=dragOffset0;dy=0;vel=0;lastT=performance.now()}
-  else if(pointers.size===2){
+    startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=dragOffset0;dy=0;dragTargetDx=dx;dragTargetDy=0;vel=0;lastT=performance.now()}
+  else if(pointers.size===2){stopFollow();
     const p=[...pointers.values()];
     pinchDist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);pinchScale=scale;moved=true}});
 viewer.addEventListener("pointermove",e=>{
@@ -856,17 +881,19 @@ viewer.addEventListener("pointermove",e=>{
   lastX=e.clientX;lastT=now;
   if(scale>1){panX+=e.clientX-prevX;panY+=e.clientY-prevY;prevX=e.clientX;prevY=e.clientY;applyZoom();return}
   prevX=e.clientX;prevY=e.clientY;
-  dx=dragOffset0+mx;dy=0;
+  /* v32: only the target follows the finger; the page itself chases
+     it at the fixed speed cap in followStep */
+  dragTargetDx=dragOffset0+mx;dragTargetDy=0;
   const atStart=dirMode==="right"?mx<0:mx>0, atEnd=dirMode==="right"?mx>0:mx<0;
   if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))
-    dx=dragOffset0+mx*0.35; /* edge resistance */
-  if(my>0&&my>Math.abs(mx))dy=my*0.6; /* swipe-down preview */
-  if(!moveRaf)moveRaf=requestAnimationFrame(()=>{moveRaf=0;renderTrack(false)})});
+    dragTargetDx=dragOffset0+mx*0.35; /* edge resistance */
+  if(my>0&&my>Math.abs(mx))dragTargetDy=my*0.6; /* swipe-down preview */
+  startFollow()});
 function endPointer(e){
   if(!pointers.has(e.pointerId))return;
   pointers.delete(e.pointerId);
   if(pointers.size>0)return;
-  if(!dragging)return;dragging=false;
+  if(!dragging)return;dragging=false;stopFollow();
   const w=viewer.clientWidth;
   if(scale>1){if(scale<1.05)resetZoom();return}
   if(!moved){
@@ -878,8 +905,10 @@ function endPointer(e){
     return}
   const my=e.clientY-startY,mx=e.clientX-startX;
   if(my>90&&my>Math.abs(mx)){dx=0;dy=0;renderTrack(true);goBack();return}
-  const fwd=dirMode==="right"?(dx>w*0.18||vel>0.45):(dx<-w*0.18||vel<-0.45);
-  const back=dirMode==="right"?(dx<-w*0.18||vel<-0.45):(dx>w*0.18||vel>0.45);
+  /* judge by where the finger dragged to (target), not by how far
+     the speed-capped page has caught up yet */
+  const fwd=dirMode==="right"?(dragTargetDx>w*0.18||vel>0.45):(dragTargetDx<-w*0.18||vel<-0.45);
+  const back=dirMode==="right"?(dragTargetDx<-w*0.18||vel<-0.45):(dragTargetDx>w*0.18||vel>0.45);
   if(fwd)setUnit(unitIdx+1,true);
   else if(back)setUnit(unitIdx-1,true);
   else{dx=0;dy=0;renderTrack(true)}}
