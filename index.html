@@ -20,14 +20,14 @@ header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;over
 main{padding:16px;max-width:1100px;margin:0 auto}
 .actions{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
+.card{content-visibility:auto;contain-intrinsic-size:200px 300px;background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden;cursor:pointer}
 .card .thumb{aspect-ratio:3/4;background:#21262d;display:flex;align-items:center;justify-content:center}
 .card img{width:100%;height:100%;object-fit:cover;display:block}
 .card .meta{padding:10px 12px}
 .card .name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .count{color:#8b949e;font-size:12px;margin-top:2px}
 .imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
-.imggrid .cell{aspect-ratio:3/4;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;cursor:pointer;position:relative}
+.imggrid .cell{content-visibility:auto;contain-intrinsic-size:110px 147px;aspect-ratio:3/4;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;cursor:pointer;position:relative}
 .imggrid img{width:100%;height:100%;object-fit:cover;display:block}
 .imggrid .cell.last{outline:2px solid #4493f8;outline-offset:-2px}
 .card .btns{display:flex;gap:8px;padding:0 12px 12px}
@@ -52,8 +52,6 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .seg{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
 .seg button{flex:1;padding:8px 4px;font-size:13px;white-space:nowrap}
 .seg button.on{background:#1f6feb;border-color:#1f6feb;color:#fff;font-weight:600}
-#search{width:100%;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px 12px;font:inherit;margin-bottom:14px}
-#search::placeholder{color:#8b949e}
 #selbar{display:none;gap:10px;align-items:center;margin-bottom:14px}
 #selbar.on{display:flex}
 #selbar .n{flex:1;font-size:14px}
@@ -100,7 +98,6 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
     <button id="bulkBtn">一括削除</button>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
-  <input id="search" type="search" placeholder="アルバムを検索">
   <div id="selbar"><span class="n" id="selCount"></span>
     <button class="delBtn" id="selDelete">選択した0件を削除</button>
     <button id="selCancel">キャンセル</button></div>
@@ -138,7 +135,7 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 
 <script>
 "use strict";
-const VERSION="v21";
+const VERSION="v23";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -174,10 +171,12 @@ function refreshSegs(){
 /* ---------- IndexedDB ---------- */
 let dbP=null;
 function db(){if(dbP)return dbP;dbP=new Promise((res,rej)=>{
-  const r=indexedDB.open("image-reader",1);
-  r.onupgradeneeded=()=>{const d=r.result;
-    d.createObjectStore("albums",{keyPath:"id"});
-    const s=d.createObjectStore("images",{keyPath:"id"});s.createIndex("albumId","albumId");};
+  const r=indexedDB.open("image-reader",2);
+  r.onupgradeneeded=e=>{const d=r.result;
+    if(e.oldVersion<1){d.createObjectStore("albums",{keyPath:"id"});
+      const s=d.createObjectStore("images",{keyPath:"id"});s.createIndex("albumId","albumId")}
+    if(e.oldVersion<2){d.createObjectStore("thumbs",{keyPath:"id"});
+      const m=d.createObjectStore("imagemeta",{keyPath:"id"});m.createIndex("albumId","albumId")}};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});return dbP}
 function tx(store,mode,fn){return db().then(d=>new Promise((res,rej)=>{
   const t=d.transaction(store,mode),s=t.objectStore(store);let out;
@@ -187,14 +186,40 @@ const reqP=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()
 const getAll=(store)=>tx(store,"readonly",s=>reqP(s.getAll()));
 const put=(store,v)=>tx(store,"readwrite",s=>reqP(s.put(v)));
 function putMany(store,vals){return tx(store,"readwrite",s=>{for(const v of vals)s.put(v)})}
+const getOne=(store,k)=>tx(store,"readonly",s=>reqP(s.get(k)));
+const idxCount=(store,idx,k)=>tx(store,"readonly",s=>reqP(s.index(idx).count(k)));
+const idxKeys=(store,idx,k)=>tx(store,"readonly",s=>reqP(s.index(idx).getAllKeys(k)));
+function sortImgs(a){a.sort(sortMode==="added"?(x,y)=>x.added-y.added||natural.compare(x.name,y.name)
+                            :(x,y)=>natural.compare(x.name,y.name));return a}
+/* metadata only (no blobs) so grids/home never load full images */
+async function albumMeta(albumId){
+  let meta=await tx("imagemeta","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
+  if(!meta.length){ /* one-time migration from pre-v23 data */
+    const imgs=await albumImages(albumId);
+    meta=imgs.map(i=>({id:i.id,albumId,name:i.name,path:i.path,added:i.added,size:i.blob.size}));
+    if(meta.length)await putMany("imagemeta",meta)}
+  return sortImgs(meta)}
+async function makeThumb(blob){
+  try{const bmp=await createImageBitmap(blob,{resizeWidth:320,resizeQuality:"medium"});
+    const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;
+    cv.getContext("2d").drawImage(bmp,0,0);bmp.close&&bmp.close();
+    return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.72))}catch(_){return null}}
+async function loadThumbInto(meta,im){
+  const t=await getOne("thumbs",meta.id).catch(()=>null);
+  if(t&&t.blob){im.src=cacheUrl("t:"+meta.id,t.blob);return}
+  const rec=await getOne("images",meta.id).catch(()=>null);
+  if(!rec)return;
+  im.src=cacheUrl(meta.id,rec.blob);
+  /* generate thumb in background for next time */
+  makeThumb(rec.blob).then(tb=>{if(tb)put("thumbs",{id:meta.id,blob:tb}).catch(()=>{})})}
 async function albumImages(albumId){
   const all=await tx("images","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
-  all.sort(sortMode==="added"?(a,b)=>a.added-b.added||natural.compare(a.name,b.name)
-                            :(a,b)=>natural.compare(a.name,b.name));
-  return all}
+  return sortImgs(all)}
 async function deleteAlbum(albumId){
-  const imgs=await albumImages(albumId);
-  await tx("images","readwrite",s=>{for(const i of imgs)s.delete(i.id)});
+  const ids=await idxKeys("images","albumId",albumId);
+  await tx("images","readwrite",s=>{for(const i of ids)s.delete(i)});
+  await tx("imagemeta","readwrite",s=>{for(const i of ids)s.delete(i)});
+  await tx("thumbs","readwrite",s=>{for(const i of ids)s.delete(i)});
   await tx("albums","readwrite",s=>reqP(s.delete(albumId)))}
 
 /* ---------- state / navigation ---------- */
@@ -214,11 +239,18 @@ function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block"
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",3200)}
 
 /* ---------- home / album grid ---------- */
-let objUrls=[];
-function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[]}
-function blobUrl(b){const u=URL.createObjectURL(b);objUrls.push(u);return u}
+let objUrls=[];const urlCache=new Map();
+function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[];urlCache.clear();blobCache.clear()}
+function cacheUrl(key,b){let u=urlCache.get(key);
+  if(!u){u=URL.createObjectURL(b);urlCache.set(key,u);objUrls.push(u)}return u}
+const blobCache=new Map(); /* id -> Promise<url>, viewer loads blobs on demand */
+function pageUrl(meta){
+  if(!blobCache.has(meta.id))
+    blobCache.set(meta.id,getOne("images",meta.id)
+      .then(rec=>rec?cacheUrl(meta.id,rec.blob):"").catch(()=>""));
+  return blobCache.get(meta.id)}
 
-let searchQ="",selectMode=false,selected=new Set();
+let selectMode=false,selected=new Set();
 function fmtDate(t){if(!t)return"";const d=new Date(+t);
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function updateSelBar(){
@@ -234,41 +266,46 @@ $("selDelete").onclick=async()=>{
   if(!confirm(selected.size+" アルバムを削除しますか？"))return;
   for(const id of selected)await deleteAlbum(id);
   selectMode=false;selected.clear();toast("削除しました");showHome(true)};
-$("search").addEventListener("input",e=>{searchQ=e.target.value.trim().toLowerCase();
-  if(view==="home")showHome(true)});
 
 async function showHome(fromPop){
   view="home";curAlbum=null;revokeUrls();
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
   $("folderBtn").style.display="";$("zipBtn").style.display="";$("bulkBtn").style.display=selectMode?"none":"";
   $("deleteAlbumBtn").style.display="none";
-  $("search").style.display="";updateSelBar();
+  updateSelBar();
   let albums=await getAll("albums");
   albums.sort((a,b)=>natural.compare(a.name,b.name));
-  if(searchQ)albums=albums.filter(a=>a.name.toLowerCase().includes(searchQ));
   const c=$("content");c.innerHTML="";
-  if(!albums.length){c.innerHTML='<div class="empty">'+(searchQ?"見つかりませんでした":"アルバムがありません")+'</div>';return}
+  if(!albums.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
+  const frag=document.createDocumentFragment();
   for(const al of albums){
-    const imgs=await albumImages(al.id);
     const card=document.createElement("div");card.className="card";
     if(selected.has(al.id))card.classList.add("sel");
     const check=document.createElement("div");check.className="check";check.textContent="✓";
     card.appendChild(check);
     const th=document.createElement("div");th.className="thumb";
-    if(imgs.length){const im=document.createElement("img");im.loading="lazy";
-      im.src=blobUrl(imgs[0].blob);th.appendChild(im)}
+    {const im=document.createElement("img");im.loading="lazy";im.decoding="async";th.appendChild(im);
+     (async()=>{await null; /* cover from small thumb; backfill count/cover once */
+       if(al.count==null){al.count=await idxCount("images","albumId",al.id).catch(()=>0);
+         const keys=await idxKeys("imagemeta","albumId",al.id).catch(()=>[]);
+         if(!al.coverId&&keys.length)al.coverId=keys[0];
+         put("albums",al).catch(()=>{})}
+       ct.textContent=al.count+" 枚"+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+       if(al.coverId)loadThumbInto({id:al.coverId},im);
+       else{const meta=await albumMeta(al.id).catch(()=>[]);
+         if(meta.length){al.coverId=meta[0].id;al.count=meta.length;
+           put("albums",al).catch(()=>{});loadThumbInto(meta[0],im)}}})()}
     const meta=document.createElement("div");meta.className="meta";
     const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
     const ct=document.createElement("div");ct.className="count";
     const lv=localStorage.getItem("ir-lastview-"+al.id);
-    ct.textContent=imgs.length+" 枚"+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
+    ct.textContent=(al.count!=null?al.count+" 枚":"")+(lv?" ・ 最終閲覧 "+fmtDate(lv):"");
     meta.append(nm,ct);card.append(th,meta);
-    const lastId=localStorage.getItem("ir-last-"+al.id);
-    const lastIdx=imgs.findIndex(i=>i.id===lastId);
-    if(lastIdx>0){
+    const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
+    if(lastIdx>0&&al.count&&lastIdx<al.count){
       const cb=document.createElement("button");cb.className="contBtn";
-      cb.textContent="続きから開く（"+(lastIdx+1)+" / "+imgs.length+"）";
+      cb.textContent="続きから開く（"+(lastIdx+1)+" / "+al.count+"）";
       cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
         await openAlbum(al);openViewer(lastIdx)};
       card.appendChild(cb)}
@@ -285,22 +322,22 @@ async function showHome(fromPop){
         selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
         card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
       openAlbum(al)};
-    grid.appendChild(card)}applyCols()}
+    frag.appendChild(card)}grid.appendChild(frag);applyCols()}
 
 async function openAlbum(al){
   view="album";curAlbum=al;pushNav();revokeUrls();
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
-  $("deleteAlbumBtn").style.display="";$("search").style.display="none";
+  $("deleteAlbumBtn").style.display="";
   $("selbar").classList.remove("on");
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
-  curImages=await albumImages(al.id);
+  curImages=await albumMeta(al.id);
   const c=$("content");c.innerHTML="";
   const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
   const lastId=localStorage.getItem("ir-last-"+al.id);
   const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){
     const cell=e.target,im=cell.querySelector("img");
-    if(im&&!im.src)im.src=blobUrl(curImages[+cell.dataset.i].blob);
+    if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
     io.unobserve(cell)}}},{rootMargin:"400px"});
   curImages.forEach((img,i)=>{
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
@@ -352,10 +389,17 @@ async function importItems(items){ /* items: {path,rootName,name,blob} */
       let al=byKey.get(key);
       if(!al){al={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
         await put("albums",al);byKey.set(key,al)}
-      const have=new Set((await albumImages(al.id)).map(i=>i.name+"|"+i.blob.size));
+      const have=new Set((await albumMeta(al.id)).map(i=>i.name+"|"+i.size));
       let batch=[],batchBytes=0;
       const flush=async()=>{if(!batch.length)return;const b=batch;batch=[];batchBytes=0;
-        for(let a=0;;a++){try{await putMany("images",b);break}
+        for(let a=0;;a++){try{await putMany("images",b);
+            await putMany("imagemeta",b.map(i=>({id:i.id,albumId:i.albumId,name:i.name,path:i.path,added:i.added,size:i.blob.size})));
+            /* thumbnails generated in parallel so grids never decode full images */
+            const thumbs=await Promise.all(b.map(async i=>{
+              const tb=await makeThumb(i.blob);return tb?{id:i.id,blob:tb}:null}));
+            const ok=thumbs.filter(Boolean);
+            if(ok.length)await putMany("thumbs",ok);
+            break}
           catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,300*(a+1)))}}};
       for(const it of g.items){
         done++;
@@ -366,7 +410,10 @@ async function importItems(items){ /* items: {path,rootName,name,blob} */
         if(done%10===0||done===items.length){
           showProgress("取り込み中："+g.name,done,items.length);
           await new Promise(r=>setTimeout(r,0))}}
-      await flush()}
+      await flush();
+      al.count=await idxCount("images","albumId",al.id).catch(()=>al.count);
+      if(!al.coverId){const m=await albumMeta(al.id);if(m.length)al.coverId=m[0].id}
+      await put("albums",al)}
     toast(groups.size+" アルバム / "+added+" 枚を取り込みました（"+Math.floor((Date.now()-progStart)/1000)+"秒）");
   }catch(e){console.error(e);toast("取り込みに失敗しました（"+(e.name||e.message||e)+"）")}
   hideProgress();showHome(true)}
@@ -461,7 +508,7 @@ function buildUnits(){
   for(;i<curImages.length;i+=2)
     units.push(i+1<curImages.length?[i,i+1]:[i])}
 function buildTrack(){
-  buildUnits();
+  buildUnits();preloadCache.clear();
   track.innerHTML="";pageEls.length=0;
   units.forEach(u=>{const pg=document.createElement("div");
     pg.className="page"+(effSpread?" spread":"")+(u.length===1?" single":"");
@@ -469,13 +516,27 @@ function buildTrack(){
       im.dataset.page=pi;pg.appendChild(im)});
     track.appendChild(pg);pageEls.push(pg)});
   updateWindow();applyFit();applyDir();applyBg()}
+const preloadCache=new Map();
+function preloadPage(pi){
+  if(preloadCache.has(pi)||!curImages[pi])return preloadCache.get(pi);
+  const pr=pageUrl(curImages[pi]).then(url=>{if(!url)return null;
+    const im=new Image();im.decoding="async";im.src=url;
+    return (im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>im)});
+  preloadCache.set(pi,pr);return pr}
+function preloadAround(){
+  for(let d=-2;d<=2;d++){const u=units[unitIdx+d];if(u)u.forEach(preloadPage)}}
 function updateWindow(){
+  preloadAround();
   pageEls.forEach((pg,u)=>{
     pg.querySelectorAll("img").forEach(im=>{
       const pi=+im.dataset.page;
-      if(Math.abs(u-unitIdx)<=1){if(!im.dataset.loaded){
-        im.src=blobUrl(curImages[pi].blob);im.dataset.loaded="1"}}
-      else if(im.dataset.loaded){im.removeAttribute("src");delete im.dataset.loaded}})})}
+      if(Math.abs(u-unitIdx)<=2){if(!im.dataset.loaded){
+        im.decoding="async";im.fetchPriority=Math.abs(u-unitIdx)<=1?"high":"low";
+        im.dataset.loaded="1";
+        pageUrl(curImages[pi]).then(url=>{if(url&&im.dataset.loaded){
+          im.src=url;if(im.decode)im.decode().catch(()=>{})}})}}
+      else if(Math.abs(u-unitIdx)>3&&im.dataset.loaded){
+        im.removeAttribute("src");delete im.dataset.loaded}})})}
 function renderTrack(anim){
   const w=viewer.clientWidth;
   track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
@@ -494,6 +555,7 @@ function setUnit(n,anim){
   const u=units[unitIdx];
   if(curAlbum&&u&&curImages[u[0]]){
     localStorage.setItem("ir-last-"+curAlbum.id,curImages[u[0]].id);
+    localStorage.setItem("ir-lastidx-"+curAlbum.id,String(u[0]));
     localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}}
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
@@ -512,17 +574,17 @@ function closeViewer(fromPop){
   if(curAlbum)openAlbumRefresh()}
 async function openAlbumRefresh(){ /* refresh grid highlight without pushing history */
   const al=curAlbum;if(!al)return;
-  view="album";revokeUrls();
+  view="album";
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
   $("deleteAlbumBtn").style.display="";
-  curImages=await albumImages(al.id);
+  curImages=await albumMeta(al.id);
   const c=$("content");c.innerHTML="";
   const grid=document.createElement("div");grid.className="imggrid";c.appendChild(grid);
   const lastId=localStorage.getItem("ir-last-"+al.id);
   const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){
     const cell=e.target,im=cell.querySelector("img");
-    if(im&&!im.src)im.src=blobUrl(curImages[+cell.dataset.i].blob);
+    if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
     io.unobserve(cell)}}},{rootMargin:"400px"});
   curImages.forEach((img,i)=>{
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
@@ -543,7 +605,7 @@ viewer.addEventListener("pointerdown",e=>{
   if(e.target.closest(".vbar"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===1){dragging=true;moved=false;
+  if(pointers.size===1){dragging=true;moved=false;preloadAround();updateWindow();
     startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=0;dy=0;vel=0;lastT=performance.now()}
   else if(pointers.size===2){
     const p=[...pointers.values()];
@@ -652,7 +714,7 @@ $("updateBtn").onclick=async()=>{
 async function splitExistingAlbums(){
   try{const albums=await getAll("albums");
     for(const al of albums){
-      const imgs=await albumImages(al.id);
+      const imgs=await tx("imagemeta","readonly",st=>reqP(st.index("albumId").getAll(al.id)));
       const groups=new Map();
       for(const im of imgs){if(!im.path)continue;
         const g=groupKey(im.path,al.name);
@@ -662,9 +724,13 @@ async function splitExistingAlbums(){
       for(const [key,g] of groups){
         const na={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
         await put("albums",na);
-        await putMany("images",g.imgs.map(im=>({...im,albumId:na.id}))) }
+        await putMany("imagemeta",g.imgs.map(im=>({...im,albumId:na.id})));
+        const recs=await Promise.all(g.imgs.map(im=>getOne("images",im.id)));
+        await putMany("images",recs.filter(Boolean).map(r=>({...r,albumId:na.id})));
+        na.count=g.imgs.length;na.coverId=g.imgs[0]&&g.imgs[0].id;await put("albums",na)}
       if(groups.size){const rest=imgs.filter(im=>!groups.has(groupKey(im.path||"",al.name).key)||groupKey(im.path||"",al.name).key===al.importKey);
-        if(!rest.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)))}}
+        if(!rest.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)));
+        else{al.count=rest.length;await put("albums",al)}}}
   }catch(e){console.error(e)}}
 splitExistingAlbums().then(()=>showHome(true));
 </script>
