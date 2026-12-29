@@ -19,7 +19,17 @@ header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px
 header h1{font-size:18px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ver{color:#8b949e;font-size:12px;font-weight:400;margin-left:6px}
 main{padding:16px;max-width:1100px;margin:0 auto}
-.actions{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+/* v48: folder open/back transitions fade+slide #content only, so
+   the header and the bulk/sort row stay put */
+#content{will-change:opacity,transform}
+.importRow{transition:opacity .2s ease}
+/* v48: bulk-delete + sort segment sit on their own right-aligned
+   row under the import buttons, and the import row keeps its height
+   inside a folder (buttons hidden, space reserved), so the pair is
+   at the exact same position on home and in a folder. Before, they
+   shared the import row: wrapping on home, top row in a folder. */
+.actions{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.importRow{display:flex;gap:10px;flex-wrap:wrap;min-height:38px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:start}
 /* v47: main and sub folder cards share one layout and height.
    No reserved blank space in the description (user: pack it in,
@@ -76,7 +86,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .seg{position:relative;display:flex;align-items:stretch;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
 .seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
 .seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
-#sortRow{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
+#sortRow{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none;height:32px}
 #bulkBtn{height:32px;padding:0 14px;font-size:13px;white-space:nowrap}
 #albumSortSeg{margin:0;width:150px;flex:none}
 /* all settings segs share one width: the grid-cols seg (5 options,
@@ -169,8 +179,8 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 </header>
 <main>
   <div class="actions" id="actions">
-    <button class="primary" id="folderBtn">フォルダーを開く</button>
-    <button id="zipBtn">ZIPを開く</button>
+    <div class="importRow"><button class="primary" id="folderBtn">フォルダーを開く</button>
+    <button id="zipBtn">ZIPを開く</button></div>
     <div id="sortRow"><button id="bulkBtn">一括削除</button>
     <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div></div>
   </div>
@@ -225,7 +235,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v47";
+const VERSION="v48";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -336,18 +346,39 @@ let view="home",curAlbum=null,curImages=[],albumList=[];
 let navStack=[{t:"home"}];
 history.replaceState({d:1},"");
 function pushNav(entry){navStack.push(entry);history.pushState({d:navStack.length},"")}
+let navAnim=0;
+const sleepMs=ms=>new Promise(r=>setTimeout(r,ms));
+async function transitionTo(dir,renderFn){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){await renderFn();return}
+  const token=++navAnim,c=$("content");
+  /* short fade-out, long soft fade-in: one continuous motion,
+     not a two-step pop */
+  c.style.transition="opacity .14s ease-in,transform .14s ease-in";
+  c.style.opacity="0";c.style.transform="translate3d("+(-24*dir)+"px,0,0)";
+  await sleepMs(145);
+  if(token!==navAnim)return;
+  window.scrollTo(0,0);
+  await renderFn();
+  if(token!==navAnim)return;
+  c.style.transition="none";
+  c.style.opacity="0";c.style.transform="translate3d("+(24*dir)+"px,0,0)";
+  void c.offsetWidth;
+  c.style.transition="opacity .34s cubic-bezier(.22,.61,.36,1),transform .34s cubic-bezier(.22,.61,.36,1)";
+  c.style.opacity="1";c.style.transform="translate3d(0,0,0)";
+  setTimeout(()=>{if(token===navAnim){c.style.transition="";c.style.opacity="";c.style.transform=""}},380)}
 window.addEventListener("popstate",async e=>{
   /* sync to the history depth so jumping straight home from a deep
      album (history.go(-n)) unwinds the whole stack at once */
   const target=Math.max(1,Math.min(navStack.length,(e.state&&e.state.d)||navStack.length-1));
   navStack.length=target;
   const top=navStack[navStack.length-1];
-  if(view==="viewer"&&top.t!=="viewer"){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
+  const wasViewer=view==="viewer"&&top.t!=="viewer";
+  if(wasViewer){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
   if(top.t==="album"){
     if(!albumList.length)await loadAlbums();
     const al=albumList.find(a=>a.id===top.id)||curAlbum;
-    if(al){await renderAlbum(al,{keepUrls:true});return}}
-  showHome(true)});
+    if(al){if(wasViewer)await renderAlbum(al,{keepUrls:true});else await transitionTo(-1,()=>renderAlbum(al,{keepUrls:true}));return}}
+  await transitionTo(-1,()=>showHome(true))});
 function goBack(){if(navStack.length>1)history.back()}
 function goHome(){
   if(navStack.length>1)history.go(-(navStack.length-1));
@@ -443,7 +474,7 @@ function updateSelBar(){
   $("selbar").classList.toggle("on",selectMode);
   document.body.classList.toggle("selecting",selectMode);
   const scope=selectableAlbums();
-  $("bulkBtn").style.display=selectMode||!scope.length?"none":"";
+  $("bulkBtn").style.visibility=selectMode||!scope.length?"hidden":"visible";
   $("selCount").textContent=selected.size+" 件選択中";
   $("selDelete").textContent="選択した"+selected.size+"件を削除";
   const allSel=scope.length>0&&scope.every(a=>selected.has(a.id));
@@ -562,8 +593,8 @@ async function showHome(fromPop){
   view="home";curAlbum=null;navStack=[{t:"home"}];revokeUrls();
   updateGridNav();paintAlbumSortBtn();
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
-  $("folderBtn").style.display="";$("zipBtn").style.display="";
-  $("bulkBtn").style.display=selectMode?"none":"";
+  $("folderBtn").style.visibility="visible";$("zipBtn").style.visibility="visible";
+  $("bulkBtn").style.visibility=selectMode?"hidden":"visible";
   $("albumSortSeg").style.display="flex";
   updateSelBar();
   await loadAlbums();
@@ -588,7 +619,7 @@ document.querySelectorAll("#albumSortSeg button").forEach(b=>b.onclick=async()=>
 async function openAlbum(al){
   pushNav({t:"album",id:al.id});
   revokeUrls();
-  await renderAlbum(al)}
+  await transitionTo(1,()=>renderAlbum(al))}
 async function renderAlbum(al,opts){
   opts=opts||{};
   view="album";curAlbum=al;
@@ -596,7 +627,7 @@ async function renderAlbum(al,opts){
   await loadAlbums();
   const fresh=albumList.find(a=>a.id===al.id);if(fresh)al=fresh,curAlbum=al;
   $("title").textContent=al.name;$("backBtn").style.display="";
-  $("folderBtn").style.display="none";$("zipBtn").style.display="none";
+  $("folderBtn").style.visibility="hidden";$("zipBtn").style.visibility="hidden";
   $("albumSortSeg").style.display="flex";
   paintAlbumSortBtn();
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
@@ -666,8 +697,8 @@ async function goSibling(delta){
      so "戻る" still goes up one level, not to the previous sibling */
   navStack[navStack.length-1]={t:"album",id:target.id};
   history.replaceState({d:navStack.length},"");
-  revokeUrls();window.scrollTo(0,0);
-  await renderAlbum(target)}
+  revokeUrls();
+  await transitionTo(delta,()=>renderAlbum(target))}
 const gridNavAt={};
 function gridNavTap(fn){return e=>{e.preventDefault();e.stopPropagation();
   if(e.currentTarget.disabled||deleting)return;
