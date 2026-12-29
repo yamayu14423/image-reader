@@ -69,7 +69,18 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 #track{display:flex;height:100%;will-change:transform}
 .page{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .page{position:relative}
-body.spread-line .page.spread:not(.single)::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#000;z-index:3;pointer-events:none}
+/* spread seam: pages align to the inner edge so they touch with no gap.
+   The black-line setting adds a real 2px gap at the seam instead. */
+.page.spread:not(.single){gap:0}
+body.spread-line .page.spread:not(.single){gap:2px;background:#000}
+.page.spread:not(.single) .slot:first-child{justify-content:flex-end}
+.page.spread:not(.single) .slot:last-child{justify-content:flex-start}
+.page.spread:not(.single) .slot:first-child img.fullImg{left:auto;right:0}
+.page.spread:not(.single) .slot:last-child img.fullImg{left:0;right:auto}
+body.dir-right .page.spread:not(.single) .slot:first-child{justify-content:flex-start}
+body.dir-right .page.spread:not(.single) .slot:last-child{justify-content:flex-end}
+body.dir-right .page.spread:not(.single) .slot:first-child img.fullImg{left:0;right:auto}
+body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;right:0}
 .page .slot{position:relative;flex:1 1 0;min-width:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .page img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none}
 .page img.fullImg{position:absolute;inset:0;margin:auto;opacity:0}
@@ -144,7 +155,7 @@ body.album-view main{padding-bottom:84px}
 
 <script>
 "use strict";
-const VERSION="v27";
+const VERSION="v28";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -163,7 +174,8 @@ function applySpreadLine(){document.body.classList.toggle("spread-line",spreadLi
 const uiSec=2,animMode="on",swipeMode="on";
 function applyBg(){const bg={black:"#000",gray:"#2d333b",white:"#fff"}[bgMode]||"#000";
   document.getElementById("viewer").style.background=bg}
-function applyDir(){document.getElementById("track").style.flexDirection=
+function applyDir(){document.body.classList.toggle("dir-right",dirMode==="right");
+  document.getElementById("track").style.flexDirection=
   dirMode==="right"?"row-reverse":"row";
   document.querySelectorAll(".page.spread").forEach(pg=>{
     pg.style.flexDirection=dirMode==="right"?"row-reverse":"row"})}
