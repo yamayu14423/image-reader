@@ -23,13 +23,16 @@ main{padding:16px;max-width:1100px;margin:0 auto}
    the header and the bulk/sort row stay put */
 #content{will-change:opacity,transform}
 .importRow{transition:opacity .2s ease}
-/* v49: bulk-delete + sort segment sit on the top right-aligned row,
-   above the import buttons. The import row keeps its height inside
-   a folder (buttons hidden, space reserved), and the sort row has a
-   fixed height, so the pair is at the exact same position on home
-   and in a folder. */
-.actions{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
-.importRow{display:flex;gap:10px;flex-wrap:wrap;min-height:38px;align-items:center}
+/* v50: bulk-delete + sort segment share the SAME row (same height)
+   as the import buttons: import on the left, bulk + sort pushed to
+   the right with margin-left:auto. Inside a folder / subfolder the
+   import buttons are hidden with visibility (space reserved), and
+   the bulk button likewise keeps its space when hidden, so the pair
+   never shifts between home, folder and subfolder screens. The row
+   never wraps; sizes shrink a little on narrow screens instead. */
+.actions{margin-bottom:16px}
+.importRow{display:flex;gap:8px;flex-wrap:nowrap;min-height:38px;align-items:center}
+#folderBtn,#zipBtn{height:38px;padding:0 14px;white-space:nowrap;flex:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:start}
 /* v47: main and sub folder cards share one layout and height.
    No reserved blank space in the description (user: pack it in,
@@ -86,9 +89,27 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .seg{position:relative;display:flex;align-items:stretch;gap:0;margin-bottom:12px;height:32px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:2px}
 .seg .thumb{position:absolute;top:2px;bottom:2px;left:2px;border-radius:8px;background:#1f6feb;transition:transform .28s cubic-bezier(.22,.61,.36,1),width .28s cubic-bezier(.22,.61,.36,1);pointer-events:none}
 .seg button{position:relative;z-index:1;flex:1 1 0;width:auto;margin:0;padding:0;font-size:12px;line-height:1;white-space:nowrap;background:none;border:none;color:#8b949e;transition:color .2s;display:flex;align-items:center;justify-content:center;text-align:center}
-#sortRow{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none;height:32px}
-#bulkBtn{height:32px;padding:0 14px;font-size:13px;white-space:nowrap}
+#sortRow{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none;height:32px}
+#bulkBtn{height:32px;padding:0 14px;font-size:13px;white-space:nowrap;flex:none}
 #albumSortSeg{margin:0;width:150px;flex:none}
+/* keep the whole row on one line on phones: shrink paddings/font and
+   the segment a little rather than wrapping to a second row */
+@media (max-width:560px){
+  .importRow{gap:6px}
+  #folderBtn,#zipBtn{padding:0 7px;font-size:12px}
+  #sortRow{gap:6px}
+  #bulkBtn{padding:0 8px;font-size:12px}
+  #albumSortSeg{width:118px}
+}
+@media (max-width:380px){
+  main{padding:12px}
+  .importRow{gap:4px}
+  #folderBtn,#zipBtn{padding:0 5px;font-size:11px}
+  #sortRow{gap:4px}
+  #bulkBtn{padding:0 6px;font-size:11px}
+  #albumSortSeg{width:100px}
+  #albumSortSeg button{font-size:11px}
+}
 /* all settings segs share one width: the grid-cols seg (5 options,
    226px in v39). The width/margin reset also stops "#settings button"
    (width:100%, margin-bottom:8px) leaking in, which pushed the text
@@ -179,10 +200,10 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 </header>
 <main>
   <div class="actions" id="actions">
-    <div id="sortRow"><button id="bulkBtn">一括削除</button>
-    <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div></div>
     <div class="importRow"><button class="primary" id="folderBtn">フォルダーを開く</button>
-    <button id="zipBtn">ZIPを開く</button></div>
+    <button id="zipBtn">ZIPを開く</button>
+    <div id="sortRow"><button id="bulkBtn">一括削除</button>
+    <div class="seg" id="albumSortSeg"><button data-asort="name">名前順</button><button data-asort="added">追加順</button></div></div></div>
   </div>
   <div id="selbar"><span class="n" id="selCount"></span>
     <button id="selAll">全部選択</button>
@@ -235,7 +256,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v49";
+const VERSION="v50";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
