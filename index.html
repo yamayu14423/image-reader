@@ -30,6 +30,12 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 .imggrid .cell{aspect-ratio:3/4;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;cursor:pointer;position:relative}
 .imggrid img{width:100%;height:100%;object-fit:cover;display:block}
 .imggrid .cell.last{outline:2px solid #4493f8;outline-offset:-2px}
+.card .btns{display:flex;gap:8px;padding:0 12px 12px}
+.card .btns button{flex:1;padding:9px 0;font-size:14px}
+.openBtn{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.delBtn{color:#f85149}
+.cell .del{position:absolute;top:4px;right:4px;z-index:2;background:rgba(13,17,23,.85);color:#f85149;border:1px solid #30363d;border-radius:8px;padding:4px 8px;font-size:12px}
+#menuBtn,#vMenu{font-size:14px;background:#21262d;border:1px solid #30363d;border-radius:8px;padding:8px 14px}
 .empty{color:#8b949e;text-align:center;padding:60px 0;font-size:14px}
 #progress{position:fixed;inset:0;z-index:60;background:rgba(13,17,23,.88);display:none;align-items:center;justify-content:center}
 #progress.on{display:flex}
@@ -70,12 +76,12 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 <header>
   <button class="iconbtn" id="backBtn" style="display:none">←</button>
   <h1><span id="title">Image Reader</span><span class="ver" id="verLabel"></span></h1>
-  <button class="iconbtn" id="menuBtn">☰</button>
+  <button id="menuBtn">設定</button>
 </header>
 <main>
   <div class="actions" id="actions">
-    <button class="primary" id="folderBtn">フォルダーを取り込む</button>
-    <button id="zipBtn">ZIP / CBZ を取り込む</button>
+    <button class="primary" id="folderBtn">フォルダーを開く</button>
+    <button id="zipBtn">ZIPを開く</button>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
   <div id="content"></div>
@@ -86,6 +92,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 <div id="settings"><div class="panel" id="settingsPanel">
   <label>並び順</label>
   <select id="sortSel"><option value="name">名前順</option><option value="added">追加順</option></select>
+  <label>グリッド列数</label>
+  <select id="colsSel"><option value="auto">自動</option><option value="2">2列</option><option value="3">3列</option><option value="4">4列</option><option value="5">5列</option></select>
+  <label>画像の表示方法</label>
+  <select id="fitSel"><option value="contain">画面に合わせる</option><option value="width">幅に合わせる</option></select>
   <button id="updateBtn">更新を確認</button>
   <div class="ver2" id="verLabel2"></div>
 </div></div>
@@ -100,7 +110,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
   <div id="track"></div>
   <div class="vbar hidden" id="vtop">
     <button class="iconbtn" id="vBack">←</button>
-    <div id="vtitle"></div><button class="iconbtn" id="vMenu">☰</button>
+    <div id="vtitle"></div><button id="vMenu">設定</button>
   </div>
   <button id="pagePill" class="hidden"></button>
 </div>
@@ -108,7 +118,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 
 <script>
 "use strict";
-const VERSION="v17";
+const VERSION="v18";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -117,6 +127,14 @@ const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 let sortMode=localStorage.getItem("ir-sort")||"name";
 if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
 $("sortSel").value=sortMode;
+let colsMode=localStorage.getItem("ir-cols")||"auto";
+let fitMode=localStorage.getItem("ir-fit")||"contain";
+$("colsSel").value=colsMode;$("fitSel").value=fitMode;
+function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
+  g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
+function applyFit(){document.querySelectorAll(".page img").forEach(im=>{
+  if(fitMode==="width"){im.style.width="100%";im.style.maxHeight="none";im.style.objectFit="contain"}
+  else{im.style.width="";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
 
 /* ---------- IndexedDB ---------- */
 let dbP=null;
@@ -184,9 +202,17 @@ async function showHome(fromPop){
     const meta=document.createElement("div");meta.className="meta";
     const nm=document.createElement("div");nm.className="name";nm.textContent=al.name;
     const ct=document.createElement("div");ct.className="count";ct.textContent=imgs.length+" 枚";
-    meta.append(nm,ct);card.append(th,meta);
+    meta.append(nm,ct);
+    const btns=document.createElement("div");btns.className="btns";
+    const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
+    ob.onclick=e=>{e.stopPropagation();openAlbum(al)};
+    const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
+    db2.onclick=async e=>{e.stopPropagation();
+      if(!confirm("「"+al.name+"」を削除しますか？"))return;
+      await deleteAlbum(al.id);toast("削除しました");showHome(true)};
+    btns.append(ob,db2);card.append(th,meta,btns);
     card.onclick=()=>openAlbum(al);
-    grid.appendChild(card)}}
+    grid.appendChild(card)}applyCols()}
 
 async function openAlbum(al){
   view="album";curAlbum=al;pushNav();revokeUrls();
@@ -205,8 +231,15 @@ async function openAlbum(al){
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
     cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
+    const del=document.createElement("button");del.className="del";del.textContent="削除";
+    del.onclick=async e=>{e.stopPropagation();
+      if(!confirm("この画像を削除しますか？"))return;
+      await tx("images","readwrite",st=>reqP(st.delete(img.id)));
+      toast("削除しました");openAlbumRefresh()};
+    cell.appendChild(del);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
+  applyCols();
   const lastCell=grid.querySelector(".cell.last");
   if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
 
@@ -355,7 +388,7 @@ function buildTrack(){
   curImages.forEach(()=>{const p=document.createElement("div");p.className="page";
     const im=document.createElement("img");im.alt="";p.appendChild(im);
     track.appendChild(p);pageEls.push(im)});
-  updateWindow()}
+  updateWindow();applyFit()}
 function updateWindow(){
   pageEls.forEach((im,i)=>{
     if(Math.abs(i-idx)<=1){if(!im.dataset.loaded){
@@ -405,8 +438,15 @@ async function openAlbumRefresh(){ /* refresh grid highlight without pushing his
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
     cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
+    const del=document.createElement("button");del.className="del";del.textContent="削除";
+    del.onclick=async e=>{e.stopPropagation();
+      if(!confirm("この画像を削除しますか？"))return;
+      await tx("images","readwrite",st=>reqP(st.delete(img.id)));
+      toast("削除しました");openAlbumRefresh()};
+    cell.appendChild(del);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
+  applyCols();
   const lastCell=grid.querySelector(".cell.last");
   if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
 
@@ -479,6 +519,8 @@ $("menuBtn").onclick=()=>$("settings").classList.toggle("on");
 $("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on")};
 $("settings").addEventListener("click",e=>{
   if(e.target===$("settings"))$("settings").classList.remove("on")});
+$("colsSel").onchange=e=>{colsMode=e.target.value;localStorage.setItem("ir-cols",colsMode);applyCols()};
+$("fitSel").onchange=e=>{fitMode=e.target.value;localStorage.setItem("ir-fit",fitMode);applyFit()};
 $("sortSel").onchange=async e=>{
   sortMode=e.target.value;localStorage.setItem("ir-sort",sortMode);
   $("settings").classList.remove("on");
