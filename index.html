@@ -59,7 +59,8 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #selbar .n{flex:1;font-size:14px}
 .card.sel{outline:2px solid #4493f8;outline-offset:-2px}
 .card .check{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(13,17,23,.8);border:2px solid #8b949e;color:#fff;display:none;align-items:center;justify-content:center;font-size:15px;z-index:2}
-.card.sel .check{display:flex;background:#1f6feb;border-color:#1f6feb}
+body.selecting .card .check{display:flex;color:transparent}
+body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#fff;color:#fff;font-weight:700}
 .card{position:relative}
 .contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px}
 .page.spread{gap:0}
@@ -96,11 +97,12 @@ main{padding:16px;max-width:1100px;margin:0 auto}
   <div class="actions" id="actions">
     <button class="primary" id="folderBtn">フォルダーを開く</button>
     <button id="zipBtn">ZIPを開く</button>
+    <button id="bulkBtn">一括削除</button>
     <button id="deleteAlbumBtn" style="display:none">アルバムを削除</button>
   </div>
   <input id="search" type="search" placeholder="アルバムを検索">
   <div id="selbar"><span class="n" id="selCount"></span>
-    <button class="delBtn" id="selDelete">一括削除</button>
+    <button class="delBtn" id="selDelete">選択した0件を削除</button>
     <button id="selCancel">キャンセル</button></div>
   <div id="content"></div>
 </main>
@@ -108,10 +110,10 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 <input type="file" id="zipInput" accept=".zip,.cbz,application/zip" multiple hidden>
 
 <div id="settings"><div class="panel" id="settingsPanel">
-<label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き（漫画）</button></div>
+<label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
 <label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="off">なし</button><button data-k="spread" data-v="on">あり</button></div>
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
-<label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button><button data-k="fit" data-v="original">原寸</button></div>
+<label>画像の表示方法</label><div class="seg" data-seg="fit"><button data-k="fit" data-v="contain">画面</button><button data-k="fit" data-v="width">幅</button></div>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
 <label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
 <label>並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
@@ -136,7 +138,7 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 
 <script>
 "use strict";
-const VERSION="v20";
+const VERSION="v21";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -145,7 +147,7 @@ const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 let sortMode=localStorage.getItem("ir-sort")||"name";
 if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
 let colsMode=localStorage.getItem("ir-cols")||"auto";
-let fitMode=localStorage.getItem("ir-fit")||"contain";
+let fitMode=localStorage.getItem("ir-fit")||"contain";if(fitMode==="original")fitMode="contain";
 let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
 let spreadMode=localStorage.getItem("ir-spread")||"off";
@@ -163,7 +165,6 @@ function applyFit(){document.querySelectorAll(".page img").forEach(im=>{
   const spread=im.closest(".page").classList.contains("spread")&&
                !im.closest(".page").classList.contains("single");
   if(fitMode==="width"){im.style.width=spread?"50%":"100%";im.style.maxWidth=spread?"50%":"100%";im.style.maxHeight="none";im.style.objectFit="contain"}
-  else if(fitMode==="original"){im.style.width="auto";im.style.maxWidth="none";im.style.maxHeight="none";im.style.objectFit="none"}
   else{im.style.width="";im.style.maxWidth=spread?"50%":"100%";im.style.maxHeight="100%";im.style.objectFit="contain"}})}
 function refreshSegs(){
   const vals={dir:dirMode,spread:spreadMode,firstSpread,fit:fitMode,bg:bgMode,cols:colsMode,sort:sortMode};
@@ -222,7 +223,11 @@ function fmtDate(t){if(!t)return"";const d=new Date(+t);
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function updateSelBar(){
   $("selbar").classList.toggle("on",selectMode);
-  $("selCount").textContent=selected.size+" 件選択中"}
+  document.body.classList.toggle("selecting",selectMode);
+  $("bulkBtn").style.display=selectMode?"none":"";
+  $("selCount").textContent=selected.size+" 件選択中";
+  $("selDelete").textContent="選択した"+selected.size+"件を削除"}
+$("bulkBtn").onclick=()=>{selectMode=true;selected.clear();showHome(true)};
 $("selCancel").onclick=()=>{selectMode=false;selected.clear();showHome(true)};
 $("selDelete").onclick=async()=>{
   if(!selected.size)return;
@@ -235,7 +240,7 @@ $("search").addEventListener("input",e=>{searchQ=e.target.value.trim().toLowerCa
 async function showHome(fromPop){
   view="home";curAlbum=null;revokeUrls();
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
-  $("folderBtn").style.display="";$("zipBtn").style.display="";
+  $("folderBtn").style.display="";$("zipBtn").style.display="";$("bulkBtn").style.display=selectMode?"none":"";
   $("deleteAlbumBtn").style.display="none";
   $("search").style.display="";updateSelBar();
   let albums=await getAll("albums");
@@ -275,20 +280,7 @@ async function showHome(fromPop){
       if(!confirm("「"+al.name+"」を削除しますか？"))return;
       await deleteAlbum(al.id);toast("削除しました");showHome(true)};
     btns.append(ob,db2);card.appendChild(btns);
-    let pressTimer=null,longPressed=false;
-    card.addEventListener("pointerdown",()=>{
-      longPressed=false;
-      pressTimer=setTimeout(()=>{longPressed=true;
-        if(!selectMode){selectMode=true;selected.clear()}
-        selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
-        card.classList.toggle("sel",selected.has(al.id));updateSelBar();
-        if(navigator.vibrate)navigator.vibrate(30)},500)});
-    const cancelPress=()=>clearTimeout(pressTimer);
-    card.addEventListener("pointerup",cancelPress);
-    card.addEventListener("pointerleave",cancelPress);
-    card.addEventListener("pointermove",cancelPress);
     card.onclick=()=>{
-      if(longPressed){longPressed=false;return}
       if(selectMode){
         selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
         card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
@@ -298,7 +290,7 @@ async function showHome(fromPop){
 async function openAlbum(al){
   view="album";curAlbum=al;pushNav();revokeUrls();
   $("title").textContent=al.name;$("backBtn").style.display="";
-  $("folderBtn").style.display="none";$("zipBtn").style.display="none";
+  $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
   $("deleteAlbumBtn").style.display="";$("search").style.display="none";
   $("selbar").classList.remove("on");
   localStorage.setItem("ir-lastview-"+al.id,String(Date.now()));
@@ -522,7 +514,7 @@ async function openAlbumRefresh(){ /* refresh grid highlight without pushing his
   const al=curAlbum;if(!al)return;
   view="album";revokeUrls();
   $("title").textContent=al.name;$("backBtn").style.display="";
-  $("folderBtn").style.display="none";$("zipBtn").style.display="none";
+  $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
   $("deleteAlbumBtn").style.display="";
   curImages=await albumImages(al.id);
   const c=$("content");c.innerHTML="";
