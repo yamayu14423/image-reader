@@ -58,6 +58,11 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 #vtitle{flex:1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pagenum{background:none;border:none;color:#e6edf3;font-size:15px;padding:4px 10px}
 .iconbtn{background:none;border:none;font-size:20px;padding:4px 8px;line-height:1}
+.skel{aspect-ratio:3/4;background:linear-gradient(100deg,#161b22 40%,#21262d 50%,#161b22 60%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:8px}
+@keyframes sk{to{background-position:-200% 0}}
+#pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
+#pagePill.hidden{opacity:0;pointer-events:none}
+#viewer{height:100dvh}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -88,28 +93,29 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 <div id="progress"><div class="box">
   <div class="label"><span class="spin"></span><span id="progLabel">取り込み中</span></div>
   <div class="bar"><i id="progBar"></i></div>
-  <div class="sub"><span id="progCount"></span><span id="progPct"></span></div>
+  <div class="sub"><span id="progCount"></span><span id="progTime"></span><span id="progPct"></span></div>
 </div></div>
 
 <div id="viewer">
   <div id="track"></div>
   <div class="vbar hidden" id="vtop">
     <button class="iconbtn" id="vBack">←</button>
-    <div id="vtitle"></div>
+    <div id="vtitle"></div><button class="iconbtn" id="vMenu">☰</button>
   </div>
-  <div class="vbar hidden" id="vbottom"><button id="pagenum"></button></div>
+  <button id="pagePill" class="hidden"></button>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const VERSION="v16";
+const VERSION="v17";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
 const IMG_RE=/\.(jpe?g|png|gif|webp|bmp|avif)$/i;
 const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 let sortMode=localStorage.getItem("ir-sort")||"name";
+if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
 $("sortSel").value=sortMode;
 
 /* ---------- IndexedDB ---------- */
@@ -198,7 +204,7 @@ async function openAlbum(al){
   curImages.forEach((img,i)=>{
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
-    cell.appendChild(document.createElement("img"));
+    cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
   const lastCell=grid.querySelector(".cell.last");
@@ -210,7 +216,10 @@ $("deleteAlbumBtn").onclick=async()=>{
   await deleteAlbum(curAlbum.id);toast("削除しました");goBack()};
 
 /* ---------- import ---------- */
+let progStart=0;
 function showProgress(label,done,total){
+  if(!$("progress").classList.contains("on"))progStart=Date.now();
+  $("progTime").textContent=Math.floor((Date.now()-progStart)/1000)+"秒";
   $("progress").classList.add("on");
   $("progLabel").textContent=label;
   const pct=total?Math.round(done/total*100):0;
@@ -242,18 +251,21 @@ async function importItems(items){ /* items: {path,rootName,name,blob} */
       if(!al){al={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
         await put("albums",al);byKey.set(key,al)}
       const have=new Set((await albumImages(al.id)).map(i=>i.name+"|"+i.blob.size));
-      let batch=[];
+      let batch=[],batchBytes=0;
+      const flush=async()=>{if(!batch.length)return;const b=batch;batch=[];batchBytes=0;
+        for(let a=0;;a++){try{await putMany("images",b);break}
+          catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,300*(a+1)))}}};
       for(const it of g.items){
         done++;
         if(!have.has(it.name+"|"+it.blob.size)){
-          batch.push({id:crypto.randomUUID(),albumId:al.id,name:it.name,
-                      blob:it.blob,added:Date.now()+done});added++}
-        if(batch.length>=50){await putMany("images",batch);batch=[]}
+          batch.push({id:crypto.randomUUID(),albumId:al.id,name:it.name,path:it.path,
+                      blob:it.blob,added:Date.now()+done});added++;batchBytes+=it.blob.size}
+        if(batch.length>=100||batchBytes>=16*1024*1024)await flush();
         if(done%10===0||done===items.length){
           showProgress("取り込み中："+g.name,done,items.length);
           await new Promise(r=>setTimeout(r,0))}}
-      if(batch.length)await putMany("images",batch)}
-    toast(added+" 枚を取り込みました");
+      await flush()}
+    toast(groups.size+" アルバム / "+added+" 枚を取り込みました（"+Math.floor((Date.now()-progStart)/1000)+"秒）");
   }catch(e){console.error(e);toast("取り込みに失敗しました（"+(e.name||e.message||e)+"）")}
   hideProgress();showHome(true)}
 
@@ -274,6 +286,26 @@ $("zipInput").onchange=async e=>{
     catch(err){console.error(err);toast(f.name+" の展開に失敗しました")}}
   hideProgress();
   await importItems(all)};
+
+/* ---------- drag & drop ---------- */
+async function entryItems(entry,path){
+  if(entry.isFile){const f=await new Promise(r=>entry.file(r));
+    return IMG_RE.test(f.name)?[{path:path+f.name,rootName:path.split("/")[0]||"フォルダー",name:f.name,blob:f}]:[]}
+  if(entry.isDirectory){const rd=entry.createReader();let out=[];
+    for(;;){const es=await new Promise(r=>rd.readEntries(r));if(!es.length)break;
+      for(const e of es)out=out.concat(await entryItems(e,path+entry.name+"/"))}
+    return out}
+  return[]}
+window.addEventListener("dragover",e=>e.preventDefault());
+window.addEventListener("drop",async e=>{e.preventDefault();
+  let items=[];
+  for(const it of e.dataTransfer.items){
+    const en=it.webkitGetAsEntry&&it.webkitGetAsEntry();
+    if(en)items=items.concat(await entryItems(en,""))}
+  if(!items.length){const files=[...e.dataTransfer.files];
+    for(const f of files){if(/\.(zip|cbz)$/i.test(f.name))items=items.concat(await unzipImages(f));
+      else if(IMG_RE.test(f.name))items.push({path:f.name,rootName:"取り込み",name:f.name,blob:f})}}
+  await importItems(items)});
 
 /* ---------- ZIP (store / deflate, no CDN) ---------- */
 async function unzipImages(file){
@@ -333,7 +365,7 @@ function renderTrack(anim){
   const w=viewer.clientWidth;
   track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
   track.style.transform="translate("+(-idx*w+dx)+"px,"+dy+"px)";
-  $("pagenum").textContent=(idx+1)+" / "+curImages.length}
+  $("pagePill").textContent=(idx+1)+" / "+curImages.length}
 function applyZoom(){
   const im=pageEls[idx];if(!im)return;
   im.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")"}
@@ -343,9 +375,9 @@ function setIdx(n,anim){
   dx=0;dy=0;resetZoom();updateWindow();renderTrack(anim);
   if(curAlbum&&curImages[idx])
     localStorage.setItem("ir-last-"+curAlbum.id,curImages[idx].id)}
-function showUI(){ $("vtop").classList.remove("hidden");$("vbottom").classList.remove("hidden");
+function showUI(){ $("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
-function hideUI(){ $("vtop").classList.add("hidden");$("vbottom").classList.add("hidden");
+function hideUI(){ $("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   clearTimeout(uiTimer)}
 function openViewer(i){
   view="viewer";pushNav();
@@ -372,13 +404,13 @@ async function openAlbumRefresh(){ /* refresh grid highlight without pushing his
   curImages.forEach((img,i)=>{
     const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
     if(img.id===lastId)cell.classList.add("last");
-    cell.appendChild(document.createElement("img"));
+    cell.classList.add("skel");const _im=document.createElement("img");_im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
   const lastCell=grid.querySelector(".cell.last");
   if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
 
-$("pagenum").onclick=e=>{e.stopPropagation();
+$("pagePill").onclick=e=>{e.stopPropagation();
   const v=prompt("ページ番号",String(idx+1));
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
   showUI()};
@@ -433,6 +465,9 @@ function endPointer(e){
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
 window.addEventListener("resize",()=>{if(view==="viewer")renderTrack(false)});
+viewer.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();
+  scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
+  if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
   if(view!=="viewer")return;
   if(e.key==="ArrowRight")setIdx(idx+1,true);
@@ -441,6 +476,7 @@ document.addEventListener("keydown",e=>{
 
 /* ---------- settings ---------- */
 $("menuBtn").onclick=()=>$("settings").classList.toggle("on");
+$("vMenu").onclick=e=>{e.stopPropagation();$("settings").classList.toggle("on")};
 $("settings").addEventListener("click",e=>{
   if(e.target===$("settings"))$("settings").classList.remove("on")});
 $("sortSel").onchange=async e=>{
@@ -467,7 +503,24 @@ $("updateBtn").onclick=async()=>{
     setTimeout(()=>toast("最新版です（"+VERSION+"）"),1200)}
   else toast("更新を確認できませんでした")};
 
-showHome(true);
+async function splitExistingAlbums(){
+  try{const albums=await getAll("albums");
+    for(const al of albums){
+      const imgs=await albumImages(al.id);
+      const groups=new Map();
+      for(const im of imgs){if(!im.path)continue;
+        const g=groupKey(im.path,al.name);
+        if(g.key===al.importKey)continue;
+        if(!groups.has(g.key))groups.set(g.key,{name:g.name,imgs:[]});
+        groups.get(g.key).imgs.push(im)}
+      for(const [key,g] of groups){
+        const na={id:crypto.randomUUID(),name:g.name,importKey:key,created:Date.now()};
+        await put("albums",na);
+        await putMany("images",g.imgs.map(im=>({...im,albumId:na.id}))) }
+      if(groups.size){const rest=imgs.filter(im=>!groups.has(groupKey(im.path||"",al.name).key)||groupKey(im.path||"",al.name).key===al.importKey);
+        if(!rest.length)await tx("albums","readwrite",st=>reqP(st.delete(al.id)))}}
+  }catch(e){console.error(e)}}
+splitExistingAlbums().then(()=>showHome(true));
 </script>
 </body>
 </html>
