@@ -60,7 +60,11 @@ main{padding:16px;max-width:1100px;margin:0 auto}
 body.selecting .card .check{display:flex;color:transparent}
 body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#fff;color:#fff;font-weight:700}
 .card{position:relative}
-.contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px}
+.contBtn{width:calc(100% - 24px);margin:0 12px 10px;padding:9px 0;font-size:14px;line-height:1.5}
+.contBtn span{display:block}
+.navBtn{position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:46px;height:46px;border-radius:50%;background:rgba(22,27,34,.55);border:1px solid rgba(48,54,61,.7);color:#e6edf3;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;opacity:.35;transition:opacity .25s;padding:0}
+#navLeft{left:10px}#navRight{right:10px}
+#viewer.ui-on .navBtn{opacity:.95}
 .page.spread{gap:0}
 .page.spread img{max-width:50%}
 .page.spread.single img{max-width:100%}
@@ -82,6 +86,7 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 #pagePill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:rgba(13,17,23,.85);border:1px solid #30363d;color:#e6edf3;border-radius:99px;padding:8px 18px;font-size:15px;transition:opacity .25s}
 #pagePill.hidden{opacity:0;pointer-events:none}
 #viewer{height:100dvh}
+#content.album-swipe{touch-action:pan-y;will-change:transform}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;background:#21262d;border:1px solid #30363d;color:#e6edf3;border-radius:10px;padding:10px 18px;font-size:14px;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -129,13 +134,15 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
     <button class="iconbtn" id="vBack">←</button>
     <div id="vtitle"></div><button id="vMenu">設定</button>
   </div>
+  <button class="navBtn" id="navLeft" aria-label="前のページ">‹</button>
+  <button class="navBtn" id="navRight" aria-label="次のページ">›</button>
   <button id="pagePill" class="hidden"></button>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const VERSION="v23";
+const VERSION="v25";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -223,7 +230,7 @@ async function deleteAlbum(albumId){
   await tx("albums","readwrite",s=>reqP(s.delete(albumId)))}
 
 /* ---------- state / navigation ---------- */
-let view="home",curAlbum=null,curImages=[],navDepth=0,suppressPop=false;
+let view="home",curAlbum=null,curImages=[],navDepth=0,suppressPop=false,albumList=[];
 function pushNav(){history.pushState({d:++navDepth},"")}
 window.addEventListener("popstate",()=>{if(suppressPop){suppressPop=false;return}
   navDepth=Math.max(0,navDepth-1);
@@ -240,7 +247,7 @@ function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block"
 
 /* ---------- home / album grid ---------- */
 let objUrls=[];const urlCache=new Map();
-function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[];urlCache.clear();blobCache.clear()}
+function revokeUrls(){for(const u of objUrls)URL.revokeObjectURL(u);objUrls=[];urlCache.clear();blobCache.clear();thumbCache.clear()}
 function cacheUrl(key,b){let u=urlCache.get(key);
   if(!u){u=URL.createObjectURL(b);urlCache.set(key,u);objUrls.push(u)}return u}
 const blobCache=new Map(); /* id -> Promise<url>, viewer loads blobs on demand */
@@ -249,6 +256,14 @@ function pageUrl(meta){
     blobCache.set(meta.id,getOne("images",meta.id)
       .then(rec=>rec?cacheUrl(meta.id,rec.blob):"").catch(()=>""));
   return blobCache.get(meta.id)}
+
+const thumbCache=new Map();
+function thumbUrl(meta){
+  if(!thumbCache.has(meta.id))
+    thumbCache.set(meta.id,getOne("thumbs",meta.id)
+      .then(t=>t&&t.blob?cacheUrl("t:"+meta.id,t.blob):pageUrl(meta))
+      .catch(()=>pageUrl(meta)));
+  return thumbCache.get(meta.id)}
 
 let selectMode=false,selected=new Set();
 function fmtDate(t){if(!t)return"";const d=new Date(+t);
@@ -269,12 +284,14 @@ $("selDelete").onclick=async()=>{
 
 async function showHome(fromPop){
   view="home";curAlbum=null;revokeUrls();
+  const _c=$("content");_c.classList.remove("album-swipe");_c.style.transform="";_c.style.transition="";
   $("title").textContent="Image Reader";$("backBtn").style.display="none";
   $("folderBtn").style.display="";$("zipBtn").style.display="";$("bulkBtn").style.display=selectMode?"none":"";
   $("deleteAlbumBtn").style.display="none";
   updateSelBar();
   let albums=await getAll("albums");
   albums.sort((a,b)=>natural.compare(a.name,b.name));
+  albumList=albums;
   const c=$("content");c.innerHTML="";
   if(!albums.length){c.innerHTML='<div class="empty">アルバムがありません</div>';return}
   const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
@@ -305,7 +322,7 @@ async function showHome(fromPop){
     const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
     if(lastIdx>0&&al.count&&lastIdx<al.count){
       const cb=document.createElement("button");cb.className="contBtn";
-      cb.textContent="続きから開く（"+(lastIdx+1)+" / "+al.count+"）";
+      cb.innerHTML="<span>続きから開く</span><span>（"+(lastIdx+1)+" / "+al.count+"）</span>";
       cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
         await openAlbum(al);openViewer(lastIdx)};
       card.appendChild(cb)}
@@ -324,8 +341,12 @@ async function showHome(fromPop){
       openAlbum(al)};
     frag.appendChild(card)}grid.appendChild(frag);applyCols()}
 
-async function openAlbum(al){
-  view="album";curAlbum=al;pushNav();revokeUrls();
+async function openAlbum(al,opts){
+  opts=opts||{};
+  view="album";curAlbum=al;if(!opts.noPush)pushNav();revokeUrls();
+  if(!albumList.length||!albumList.some(a=>a.id===al.id)){
+    albumList=await getAll("albums").catch(()=>[]);
+    albumList.sort((a,b)=>natural.compare(a.name,b.name))}
   $("title").textContent=al.name;$("backBtn").style.display="";
   $("folderBtn").style.display="none";$("zipBtn").style.display="none";$("bulkBtn").style.display="none";document.body.classList.remove("selecting");
   $("deleteAlbumBtn").style.display="";
@@ -346,8 +367,70 @@ async function openAlbum(al){
     cell.onclick=()=>openViewer(i);
     grid.appendChild(cell);io.observe(cell)});
   applyCols();
+  c.classList.add("album-swipe");
+  if(opts.slideFrom){
+    c.style.transition="none";
+    c.style.transform="translateX("+opts.slideFrom+"px)";
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      c.style.transition="transform .28s cubic-bezier(.22,.61,.36,1)";
+      c.style.transform="translateX(0)";
+      setTimeout(()=>{c.style.transition="";c.style.transform=""},320)}))}
+  else{c.style.transition="";c.style.transform=""}
   const lastCell=grid.querySelector(".cell.last");
-  if(lastCell)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
+  if(lastCell&&!opts.slideFrom)setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)
+  if(opts.slideFrom)window.scrollTo(0,0)}
+
+/* ---------- album grid: horizontal swipe to prev/next album ---------- */
+(function(){
+  const c=$("content");
+  let sx=0,sy=0,dx=0,active=false,decided=false,lastX=0,lastT=0,vel=0,pid=null,suppressClick=false;
+  function neighbor(step){ /* step +1 = next album, -1 = previous */
+    const i=albumList.findIndex(a=>curAlbum&&a.id===curAlbum.id);
+    if(i<0)return null;
+    return albumList[i+step]||null}
+  c.addEventListener("click",e=>{
+    if(suppressClick){suppressClick=false;e.stopPropagation();e.preventDefault()}},true);
+  c.addEventListener("pointerdown",e=>{
+    if(view!=="album"||e.pointerType==="mouse"&&e.button!==0)return;
+    pid=e.pointerId;sx=lastX=e.clientX;sy=e.clientY;dx=0;vel=0;
+    active=true;decided=false;lastT=performance.now()});
+  c.addEventListener("pointermove",e=>{
+    if(!active||e.pointerId!==pid||view!=="album")return;
+    const mx=e.clientX-sx,my=e.clientY-sy;
+    if(!decided){
+      if(Math.abs(my)>10&&Math.abs(my)>=Math.abs(mx)){active=false;return} /* vertical scroll wins */
+      if(Math.abs(mx)>10&&Math.abs(mx)>Math.abs(my)*1.2)decided=true;
+      else return}
+    const now=performance.now();
+    vel=(e.clientX-lastX)/Math.max(1,now-lastT);lastX=e.clientX;lastT=now;
+    dx=mx;
+    const step=dirMode==="right"?(dx>0?1:-1):(dx<0?1:-1);
+    if(!neighbor(step))dx*=0.35; /* edge resistance */
+    c.style.transition="none";
+    c.style.transform="translateX("+dx+"px)"});
+  function end(e,cancelled){
+    if(!active||e.pointerId!==pid)return;
+    active=false;
+    if(!decided||view!=="album"){c.style.transform="";return}
+    suppressClick=true;
+    const w=c.clientWidth||window.innerWidth;
+    const flick=Math.abs(dx)>50;
+    const fwd=dirMode==="right"?(dx>w*0.18||(flick&&vel>0.45)):(dx<-w*0.18||(flick&&vel<-0.45));
+    const back=dirMode==="right"?(dx<-w*0.18||(flick&&vel<-0.45)):(dx>w*0.18||(flick&&vel>0.45));
+    const step=!cancelled&&fwd?1:(!cancelled&&back?-1:0);
+    const target=step?neighbor(step):null;
+    if(!target){
+      c.style.transition="transform .28s cubic-bezier(.22,.61,.36,1)";
+      c.style.transform="translateX(0)";
+      setTimeout(()=>{c.style.transition="";c.style.transform=""},320);
+      return}
+    const outX=(dx<0?-1:1)*w;
+    c.style.transition="transform .22s cubic-bezier(.22,.61,.36,1)";
+    c.style.transform="translateX("+outX+"px)";
+    setTimeout(()=>{openAlbum(target,{noPush:true,slideFrom:-outX})},230)}
+  c.addEventListener("pointerup",e=>end(e,false));
+  c.addEventListener("pointercancel",e=>end(e,true));
+})();
 
 $("deleteAlbumBtn").onclick=async()=>{
   if(!curAlbum)return;
@@ -524,19 +607,31 @@ function preloadPage(pi){
     return (im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>im)});
   preloadCache.set(pi,pr);return pr}
 function preloadAround(){
-  for(let d=-2;d<=2;d++){const u=units[unitIdx+d];if(u)u.forEach(preloadPage)}}
+  for(let d=-3;d<=3;d++){const u=units[unitIdx+d];if(u)u.forEach(preloadPage)}}
+/* Seamless paging: show the thumbnail placeholder immediately, decode the
+   full image off-screen, and swap only after decode. For a spread, both
+   pages swap together so one side never goes dark on its own. */
+function ensureUnit(u){
+  const pg=pageEls[u];if(!pg||pg.dataset.state)return;
+  pg.dataset.state="loading";
+  const ims=[...pg.querySelectorAll("img")];
+  const pis=ims.map(im=>+im.dataset.page);
+  Promise.all(pis.map(pi=>thumbUrl(curImages[pi]).catch(()=>""))).then(urls=>{
+    if(pg.dataset.state!=="loading")return;
+    ims.forEach((im,i)=>{if(urls[i]&&!im.src)im.src=urls[i]});
+    return Promise.all(pis.map(pi=>preloadPage(pi).catch(()=>null)));
+  }).then(decoded=>{
+    if(!decoded||pg.dataset.state!=="loading")return;
+    ims.forEach((im,i)=>{if(decoded[i]&&decoded[i].src)im.src=decoded[i].src});
+    pg.dataset.state="done";
+  }).catch(()=>{delete pg.dataset.state})}
 function updateWindow(){
   preloadAround();
   pageEls.forEach((pg,u)=>{
-    pg.querySelectorAll("img").forEach(im=>{
-      const pi=+im.dataset.page;
-      if(Math.abs(u-unitIdx)<=2){if(!im.dataset.loaded){
-        im.decoding="async";im.fetchPriority=Math.abs(u-unitIdx)<=1?"high":"low";
-        im.dataset.loaded="1";
-        pageUrl(curImages[pi]).then(url=>{if(url&&im.dataset.loaded){
-          im.src=url;if(im.decode)im.decode().catch(()=>{})}})}}
-      else if(Math.abs(u-unitIdx)>3&&im.dataset.loaded){
-        im.removeAttribute("src");delete im.dataset.loaded}})})}
+    if(Math.abs(u-unitIdx)<=3)ensureUnit(u);
+    else if(Math.abs(u-unitIdx)>4&&pg.dataset.state){
+      pg.querySelectorAll("img").forEach(im=>im.removeAttribute("src"));
+      delete pg.dataset.state}})}
 function renderTrack(anim){
   const w=viewer.clientWidth;
   track.style.transition=anim?"transform .32s cubic-bezier(.22,.61,.36,1)":"none";
@@ -560,9 +655,9 @@ function setUnit(n,anim){
 function setIdx(page,anim){
   const u=units.findIndex(u=>u.includes(page));
   setUnit(u<0?0:u,anim)}
-function showUI(){ $("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
+function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
-function hideUI(){ $("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
+function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   clearTimeout(uiTimer)}
 function openViewer(i){
   view="viewer";pushNav();
@@ -601,8 +696,14 @@ $("pagePill").onclick=e=>{e.stopPropagation();
   if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
   showUI()};
 
+/* prev/next buttons at the middle of both edges; meaning flips with
+   reading direction. Always faintly visible, full opacity with UI. */
+$("navLeft").onclick=e=>{e.stopPropagation();
+  setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);showUI()};
+$("navRight").onclick=e=>{e.stopPropagation();
+  setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);showUI()};
 viewer.addEventListener("pointerdown",e=>{
-  if(e.target.closest(".vbar"))return;
+  if(e.target.closest(".vbar")||e.target.closest(".navBtn"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pointers.size===1){dragging=true;moved=false;preloadAround();updateWindow();
