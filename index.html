@@ -134,6 +134,9 @@ html,body{overflow-x:clip}
 #delProgress .label{font-size:15px;font-weight:600;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #delProgress .sub{color:#c9d1d9;font-size:13px;margin-top:7px;display:flex;justify-content:space-between;gap:10px}
 #delProgPct{font-weight:700;color:#4493f8}
+/* v55: no width transition on the delete bar, so it always matches
+   the % text exactly instead of lagging behind fast chunk updates */
+#delProgBar{transition:none}
 #selbar.on{display:flex}
 #selbar .n{flex:1;font-size:14px}
 .card.sel{outline:2px solid #4493f8;outline-offset:-2px}
@@ -212,9 +215,6 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #vFolderNav button{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:12px;color:#e6edf3;touch-action:manipulation}
 #vFolderNav button:active{background:rgba(48,54,61,.95)}
 #vFolderNav button:disabled{opacity:.38;cursor:default}
-/* v54: small non-blocking hint shown when swiping past the last page */
-#endHint{position:absolute;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:rgba(22,27,34,.92);border:1px solid #30363d;color:#e6edf3;border-radius:12px;padding:10px 16px;font-size:14px;line-height:1.5;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90vw;white-space:nowrap}
-#endHint.on{opacity:1}
 /* v45: folder navigation bar (always shown while browsing) - up one level / home / prev / next album
    are separate buttons (the old single button said "home" but only
    went up one level) */
@@ -292,7 +292,6 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
     <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <button id="pagePill" class="hidden"></button>
-  <div id="endHint">最後のページです<br>真ん中タップでフォルダー移動</div>
   <div id="vFolderNav" class="hidden">
     <button id="vPrevFolderBtn">前のフォルダー</button>
     <button id="vNextFolderBtn">次のフォルダー</button>
@@ -302,7 +301,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v54";
+const VERSION="v55";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -390,23 +389,74 @@ async function loadThumbInto(meta,im){
 async function albumImages(albumId){
   const all=await tx("images","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
   return sortImgs(all)}
-async function deleteAlbum(albumId){
+/* v55: deletion progress is counted in IMAGES, not folders. The old
+   display only counted folders (0/1 for a single folder) and each
+   folder's images were deleted in three giant transactions with no
+   callback, so a big folder sat at "0 / 1" for the whole deletion
+   even though it was progressing. Now the plan counts every image
+   in the folder tree up front and images are deleted in small
+   chunks, reporting after each chunk actually commits. */
+async function planDeletion(rootIds){
   /* recursive: sub-albums go with their parent (v36 hierarchy) */
   const albums=await getAll("albums").catch(()=>[]);
   const kids=new Map();
   albums.forEach(a=>{if(a.parentId){if(!kids.has(a.parentId))kids.set(a.parentId,[]);
     kids.get(a.parentId).push(a.id)}});
-  const ids=[];const walk=id=>{ids.push(id);(kids.get(id)||[]).forEach(walk)};
-  walk(albumId);
-  for(const id of ids){
-    const imgIds=await idxKeys("images","albumId",id);
-    await tx("images","readwrite",st=>{for(const i of imgIds)st.delete(i)});
-    await tx("imagemeta","readwrite",st=>{for(const i of imgIds)st.delete(i)});
-    await tx("thumbs","readwrite",st=>{for(const i of imgIds)st.delete(i)});
-    await tx("albums","readwrite",st=>reqP(st.delete(id)));
-    localStorage.removeItem("ir-last-"+id);
-    localStorage.removeItem("ir-lastidx-"+id);
-    localStorage.removeItem("ir-lastview-"+id)}}
+  const entries=[],visited=new Set();let totalImages=0;
+  for(const rootId of rootIds){
+    const ids=[];const walk=id=>{ids.push(id);(kids.get(id)||[]).forEach(walk)};
+    walk(rootId);
+    /* children before parents, so an interruption cannot leave a
+       sub-folder orphaned under a deleted parent */
+    for(const id of ids.reverse()){
+      if(visited.has(id))continue;visited.add(id);
+      const imgIds=await idxKeys("images","albumId",id);
+      entries.push({rootId,albumId:id,imgIds});
+      totalImages+=imgIds.length}}
+  /* one extra unit per folder record, so even an empty folder tree
+     has a real total and the bar can reach 100% */
+  return{entries,totalImages,totalUnits:totalImages+entries.length}}
+function deleteImageChunk(imgIds){
+  return db().then(d=>new Promise((res,rej)=>{
+    const t=d.transaction(["images","imagemeta","thumbs"],"readwrite");
+    for(const store of["images","imagemeta","thumbs"]){
+      const st=t.objectStore(store);
+      for(const i of imgIds)st.delete(i)}
+    t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}))}
+async function executeDeletion(plan,hooks){
+  hooks=hooks||{};
+  let doneImages=0,doneUnits=0;
+  const failedRoots=new Set(),remainingByRoot=new Map();
+  plan.entries.forEach(e=>remainingByRoot.set(e.rootId,
+    (remainingByRoot.get(e.rootId)||0)+1));
+  const report=()=>{if(hooks.onProgress)
+    hooks.onProgress(doneImages,plan.totalImages,doneUnits,plan.totalUnits)};
+  report();
+  for(const entry of plan.entries){
+    try{
+      for(let i=0;i<entry.imgIds.length;i+=25){
+        const chunk=entry.imgIds.slice(i,i+25);
+        await deleteImageChunk(chunk);
+        doneImages+=chunk.length;doneUnits+=chunk.length;report();
+        /* yield between chunks so the pill repaints and reading /
+           browsing stays responsive while deletion runs */
+        await new Promise(r=>setTimeout(r,0))}
+      await tx("albums","readwrite",st=>reqP(st.delete(entry.albumId)));
+      localStorage.removeItem("ir-last-"+entry.albumId);
+      localStorage.removeItem("ir-lastidx-"+entry.albumId);
+      localStorage.removeItem("ir-lastview-"+entry.albumId);
+      doneUnits++;report();
+      await new Promise(r=>setTimeout(r,0));
+    }catch(e){failedRoots.add(entry.rootId)}
+    const left=(remainingByRoot.get(entry.rootId)||1)-1;
+    remainingByRoot.set(entry.rootId,left);
+    if(left<=0&&hooks.onRootDone)hooks.onRootDone(entry.rootId)}
+  return{doneImages,totalImages:plan.totalImages,failedRoots}}
+async function deleteAlbum(albumId,onProgress){
+  const plan=await planDeletion([albumId]);
+  const result=await executeDeletion(plan,{onProgress});
+  if(result.failedRoots.size)throw new Error("delete failed");
+  return result}
 
 /* ---------- state / navigation ---------- */
 let view="home",curAlbum=null,curImages=[],albumList=[];
@@ -597,32 +647,47 @@ $("selAll").onclick=()=>{
 $("selCancel").onclick=()=>{if(deleting)return;selectMode=false;selected.clear();
   if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
   else showHome(true)};
-function paintDelProgress(done,total){
+function paintDelProgress(done,total,unitDone,unitTotal){
   $("delProgress").classList.add("on");
-  $("delProgLabel").textContent="削除中… "+done+" / "+total+" 件";
-  $("delProgBar").style.width=(total?Math.round(done/total*100):0)+"%";
-  $("delProgCount").textContent=done+" / "+total+" 件削除済み";
-  $("delProgPct").textContent=(total?Math.round(done/total*100):0)+"%"}
+  if(total==null){ /* counting the images in the folder tree first */
+    $("delProgLabel").textContent="削除中… 件数を確認中";
+    $("delProgBar").style.width="0%";
+    $("delProgCount").textContent="";
+    $("delProgPct").textContent="";return}
+  const pct=unitTotal?Math.round(unitDone/unitTotal*100)
+    :(total?Math.round(done/total*100):100);
+  $("delProgLabel").textContent=total
+    ?"削除中… "+done+" / "+total+" 枚":"削除中…";
+  $("delProgBar").style.width=pct+"%";
+  $("delProgCount").textContent=total
+    ?done+" / "+total+" 枚削除済み":"画像はありません";
+  $("delProgPct").textContent=pct+"%"}
+async function runDeletion(ids,onRootDone){
+  paintDelProgress(0,null);
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const plan=await planDeletion(ids);
+  paintDelProgress(0,plan.totalImages,0,plan.totalUnits);
+  await new Promise(r=>requestAnimationFrame(r));
+  return executeDeletion(plan,{onProgress:paintDelProgress,onRootDone})}
 $("selDelete").onclick=async()=>{
   if(deleting||!selected.size)return;
   const ids=[...selected],total=ids.length;
   if(!confirm(total+" フォルダーを削除しますか？"))return;
-  deleting=true;paintDelProgress(0,total);
+  deleting=true;paintDelProgress(0,null);
   /* v54: leave select mode immediately and keep the progress pill
      non-blocking (pointer-events:none) so browsing/reading continues
      while deletion runs in the background, like background import */
   selectMode=false;selected.clear();updateSelBar();
   if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
   else if(view!=="viewer")showHome(true);
-  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-  let done=0,failed=0;
-  for(const id of ids){
-    try{await deleteAlbum(id);done++;
+  let done=total,failed=0;
+  try{
+    const result=await runDeletion(ids,id=>{
       const card=document.querySelector('.card[data-album-id="'+CSS.escape(id)+'"]');
-      if(card)card.remove();
-    }catch(e){failed++}
-    paintDelProgress(done+failed,total);
-    await new Promise(r=>requestAnimationFrame(r))}
+      if(card)card.remove()});
+    failed=result.failedRoots.size;done=total-failed;
+  }catch(e){failed=total;done=0}
+  await new Promise(r=>setTimeout(r,300)); /* let 100% be seen */
   deleting=false;
   $("delProgress").classList.remove("on");
   /* refresh the grid only if the user is looking at it; never disturb
@@ -676,12 +741,11 @@ function buildAlbumCard(al){
     if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（サブフォルダーも削除されます）":"")))return;
     /* v54: single delete shows the same non-blocking 削除中 pill as
        bulk delete; browsing/reading stays usable while it runs */
-    deleting=true;db2.disabled=true;paintDelProgress(0,1);
-    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    deleting=true;db2.disabled=true;paintDelProgress(0,null);
     let ok=true;
-    try{await deleteAlbum(al.id)}catch(err){ok=false}
-    paintDelProgress(1,1);
-    await new Promise(r=>requestAnimationFrame(r));
+    try{const result=await runDeletion([al.id]);
+      ok=!result.failedRoots.size}catch(err){ok=false}
+    await new Promise(r=>setTimeout(r,300)); /* let 100% be seen */
     deleting=false;$("delProgress").classList.remove("on");
     if(view==="album"&&curAlbum&&curAlbum.id!==al.id)
       renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
@@ -1434,11 +1498,11 @@ function setIdx(page,anim){
 function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
   updateViewerFolderNav();$("vFolderNav").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
-let endHintTimer=null;
-function showEndHint(){
-  const h=$("endHint");h.classList.add("on");
-  clearTimeout(endHintTimer);
-  endHintTimer=setTimeout(()=>h.classList.remove("on"),2600)}
+/* v55: swiping toward the next page on the last page counts as a
+   center tap: show the viewer UI (top bar / page pill / prev-next
+   folder buttons) exactly as a center tap does. showUI() also
+   restarts the 2s auto-hide timer, and never toggles it off when
+   the UI is already visible. */
 function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   $("vFolderNav").classList.add("hidden");
   clearTimeout(uiTimer)}
@@ -1612,12 +1676,12 @@ function endPointer(e){
   const back=dirMode==="right"?(dragTargetDx<-w*0.18||vel<-0.45):(dragTargetDx>w*0.18||vel>0.45);
   /* carry a capped slice of finger velocity into the settle speed */
   const inertiaVel=Math.sign(vel)*Math.min(Math.abs(vel),2.4)*0.7;
-  if(fwd&&unitIdx>=units.length-1){dx=0;dy=0;animateTo(baseX(),null,inertiaVel);showEndHint()}
+  if(fwd&&unitIdx>=units.length-1){dx=0;dy=0;animateTo(baseX(),null,inertiaVel);showUI()}
   else if(fwd)setUnit(unitIdx+1,true,inertiaVel);
   else if(back)setUnit(unitIdx-1,true,inertiaVel);
   else{dx=0;dy=0;animateTo(baseX(),null,inertiaVel);
     const towardNext=dirMode==="right"?mx>40:mx<-40;
-    if(towardNext&&unitIdx>=units.length-1)showEndHint()}}
+    if(towardNext&&unitIdx>=units.length-1)showUI()}}
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
 window.addEventListener("resize",()=>{refreshViewerW();if(view!=="viewer")return;
