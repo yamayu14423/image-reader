@@ -26,6 +26,18 @@ main{padding:16px;max-width:1100px;margin:0 auto}
    bulk/sort row stay put. overflow-x:clip keeps the slide from
    creating a horizontal scrollbar without breaking the sticky header. */
 html,body{overflow-x:clip}
+/* v58: while the viewer is open the grid behind it must not scroll
+   at all. Before, the background page stayed scrollable under the
+   fixed viewer, so wheel/touch/keyboard scrolled it and its
+   scrollbar (plus the stable gutter strip) showed on the right
+   edge of the reading screen. Locking overflow on html+body
+   removes that scrollbar entirely; scrollbar-gutter goes back to
+   auto so no reserved strip is left either. The vertical-reading
+   column and the settings panel scroll inside themselves, so
+   they keep working under this lock. */
+html.viewer-open{overflow:hidden;overscroll-behavior:none;scrollbar-gutter:auto;scrollbar-width:none}
+body.viewer-open{overflow:hidden;overscroll-behavior:none}
+html.viewer-open::-webkit-scrollbar,body.viewer-open::-webkit-scrollbar{display:none;width:0;height:0}
 #content{will-change:transform}
 .navGhost{position:fixed;z-index:15;background:#0d1117;pointer-events:none;overflow:hidden;will-change:transform}
 .navGhost *{content-visibility:visible!important}
@@ -124,6 +136,15 @@ html,body{overflow-x:clip}
 #settings .seg{width:min(226px,100%)}
 #settings .seg button{width:auto;margin:0;flex:1 1 0;min-width:0;padding:0 4px}
 #settings #updateBtn{width:min(226px,100%);display:block}
+/* v57: brightness slider, same width/height as the settings segs */
+#settings label.brightLabel{display:flex;align-items:baseline;justify-content:space-between;width:min(226px,100%)}
+#settings label.brightLabel #brightnessVal{color:#e6edf3;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.brightWrap{width:min(226px,100%);height:32px;margin-bottom:12px;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:0 12px;display:flex;align-items:center}
+#brightnessRange{-webkit-appearance:none;appearance:none;width:100%;height:4px;margin:0;border-radius:99px;background:#30363d;outline:none;touch-action:none;cursor:pointer}
+#brightnessRange::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #1f6feb;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:pointer}
+#brightnessRange::-moz-range-track{height:4px;border-radius:99px;background:#30363d}
+#brightnessRange::-moz-range-progress{height:4px;border-radius:99px;background:#1f6feb}
+#brightnessRange::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #1f6feb;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:pointer}
 .seg button.on{color:#fff;font-weight:600}
 #selbar{display:none;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 #selbar button:disabled{opacity:.45;cursor:default}
@@ -151,7 +172,7 @@ body.selecting .card.sel .check{display:flex;background:#1f6feb;border-color:#ff
 .contBtn span{display:block}
 #settings button{width:100%;margin-bottom:8px}
 #settings .ver2{color:#8b949e;font-size:12px;text-align:center;margin-top:6px}
-#viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
 #viewer.on{display:block}
 /* v53: pages are absolutely positioned inside a viewport-sized track
    instead of a flex row as wide as the whole folder. The old track
@@ -183,6 +204,12 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 .page img.fullImg.instant{transition:none}
 .page img.fullImg.on{opacity:1}
 .page .slot.full-on img.thumbImg{display:none}
+/* v57: brightness dim layer over the pages only. It sits below the
+   viewer UI (vbar z5, pill/folder nav z6) and the settings drawer,
+   so controls stay readable at any brightness; pointer-events:none
+   keeps taps/swipes untouched. Hidden entirely at 100 so paging
+   composites exactly as before. */
+#brightDim{position:absolute;inset:0;z-index:4;background:#000;opacity:0;pointer-events:none;display:none}
 .vbar{position:absolute;left:0;right:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(13,17,23,.88);color:#e6edf3;transition:opacity .25s}
 #vtop{top:0}#vbottom{bottom:0;justify-content:center}
 .vbar.hidden{opacity:0;pointer-events:none}
@@ -212,7 +239,7 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
    saved reading position (first page when unread) */
 #vFolderNav{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;gap:10px;width:min(520px,94vw);transition:opacity .25s}
 #vFolderNav.hidden{opacity:0;pointer-events:none}
-#vFolderNav button{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:12px;color:#e6edf3;touch-action:manipulation}
+#vFolderNav button{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:12px;color:#e6edf3;touch-action:none}
 #vFolderNav button:active{background:rgba(48,54,61,.95)}
 #vFolderNav button:disabled{opacity:.38;cursor:default}
 /* v45: folder navigation bar (always shown while browsing) - up one level / home / prev / next album
@@ -261,9 +288,11 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
 <label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
+<label class="brightLabel" for="brightnessRange"><span>画面の明るさ</span><span id="brightnessVal">100</span></label><div class="brightWrap"><input id="brightnessRange" type="range" min="0" max="100" step="1" value="100" aria-label="画面の明るさ"></div>
 <label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
-<label>画像の並び順</label><div class="seg" data-seg="sort"><button data-k="sort" data-v="name">名前順</button><button data-k="sort" data-v="added">追加順</button></div>
-<label>フォルダーの並び順</label><div class="seg" data-seg="albumSort"><button data-k="albumSort" data-v="name">名前順</button><button data-k="albumSort" data-v="added">追加順</button></div>
+<!-- v58: sort order (folders and files) lives on each folder
+     screen's segment (#albumSortSeg) and is stored per folder,
+     so neither sort setting is duplicated in this drawer -->
 <button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
 </div></div>
 
@@ -287,6 +316,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 <div id="viewer">
   <div id="track"></div>
   <div id="verticalTrack"></div>
+  <div id="brightDim"></div>
   <div class="vbar hidden" id="vtop">
     <button class="iconbtn" id="vBack">←</button>
     <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -301,22 +331,47 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v55";
+const VERSION="v58";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
 const IMG_RE=/\.(jpe?g|png|gif|webp|bmp|avif)$/i;
 const natural=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
-let sortMode=localStorage.getItem("ir-sort")||"name";
-if(!localStorage.getItem("ir-sort-migrated")){sortMode="name";localStorage.setItem("ir-sort","name");localStorage.setItem("ir-sort-migrated","1")}
+/* v58: sort order is per folder, not global. Each folder screen's
+   名前順/追加順 segment sets that folder's own mode, which orders
+   both its subfolders and its files (and therefore the viewer
+   page order). The home screen has its own mode for main folders.
+   Default is always 名前順; the old global ir-sort / ir-album-sort
+   values are deliberately not carried over. */
+function folderSortMode(id){
+  return localStorage.getItem("ir-sortmode-"+(id||"home"))==="added"?"added":"name"}
+function setFolderSortMode(id,v){
+  localStorage.setItem("ir-sortmode-"+(id||"home"),v==="added"?"added":"name")}
+function sortAlbums(list,parentId){
+  const mode=folderSortMode(parentId);
+  return list.sort(mode==="added"
+    ?(a,b)=>(a.created||0)-(b.created||0)||natural.compare(a.name,b.name)
+    :(a,b)=>natural.compare(a.name,b.name))}
 let colsMode=localStorage.getItem("ir-cols")||"auto";
-let albumSortMode=localStorage.getItem("ir-album-sort")||"name";
 let dirMode=localStorage.getItem("ir-dir")||"left";
 let bgMode=localStorage.getItem("ir-bg")||"black";
 let spreadMode=localStorage.getItem("ir-spread")||"off";
 let firstSpread=localStorage.getItem("ir-first-spread")||"yes";
 let spreadLine=localStorage.getItem("ir-spread-line")||"off";
 let readMode=localStorage.getItem("ir-read-mode")||"horizontal";
+/* v57: viewer brightness 0-100 (100 = normal), persisted */
+function clampBrightness(v){v=Math.round(+v);
+  return Number.isFinite(v)?Math.min(100,Math.max(0,v)):100}
+let brightness=clampBrightness(localStorage.getItem("ir-brightness")??100);
+function applyBrightness(){
+  const range=$("brightnessRange"),val=$("brightnessVal"),dim=$("brightDim");
+  if(range){range.value=brightness;
+    range.style.background="linear-gradient(to right,#1f6feb "+brightness+"%,#30363d "+brightness+"%)"}
+  if(val)val.textContent=brightness;
+  if(dim){/* floor at 10% so 0 is darkest-but-visible, never pitch
+             black; the UI above this layer is not dimmed at all */
+    dim.style.opacity=String(0.9*(100-brightness)/100);
+    dim.style.display=brightness>=100?"none":"block"}}
 function isVertical(){return readMode==="vertical"}
 function applySpreadLine(){document.body.classList.toggle("spread-line",spreadLine==="on")}
 const uiSec=2,animMode="on",swipeMode="on";
@@ -328,7 +383,7 @@ function applyDir(){document.body.classList.toggle("dir-right",dirMode==="right"
 function applyCols(){document.querySelectorAll(".grid,.imggrid").forEach(g=>{
   g.style.gridTemplateColumns=colsMode==="auto"?"":"repeat("+colsMode+",1fr)"})}
 function refreshSegs(){
-  const vals={readMode,dir:dirMode,spread:spreadMode,spreadLine,firstSpread,bg:bgMode,cols:colsMode,sort:sortMode,albumSort:albumSortMode};
+  const vals={readMode,dir:dirMode,spread:spreadMode,spreadLine,firstSpread,bg:bgMode,cols:colsMode};
   document.querySelectorAll("#settings .seg button").forEach(b=>{
     b.classList.toggle("on",vals[b.dataset.k]===b.dataset.v)});
   updateSegThumbs()}
@@ -358,8 +413,9 @@ function putMany(store,vals){return tx(store,"readwrite",s=>{for(const v of vals
 const getOne=(store,k)=>tx(store,"readonly",s=>reqP(s.get(k)));
 const idxCount=(store,idx,k)=>tx(store,"readonly",s=>reqP(s.index(idx).count(k)));
 const idxKeys=(store,idx,k)=>tx(store,"readonly",s=>reqP(s.index(idx).getAllKeys(k)));
-function sortImgs(a){a.sort(sortMode==="added"?(x,y)=>x.added-y.added||natural.compare(x.name,y.name)
-                            :(x,y)=>natural.compare(x.name,y.name));return a}
+function sortImgs(a,albumId){a.sort(folderSortMode(albumId)==="added"
+  ?(x,y)=>x.added-y.added||natural.compare(x.name,y.name)
+  :(x,y)=>natural.compare(x.name,y.name));return a}
 /* metadata only (no blobs) so grids/home never load full images */
 async function albumMeta(albumId){
   let meta=await tx("imagemeta","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
@@ -367,7 +423,7 @@ async function albumMeta(albumId){
     const imgs=await albumImages(albumId);
     meta=imgs.map(i=>({id:i.id,albumId,name:i.name,path:i.path,added:i.added,size:i.blob.size}));
     if(meta.length)await putMany("imagemeta",meta)}
-  return sortImgs(meta)}
+  return sortImgs(meta,albumId)}
 async function makeThumb(blob){
   try{const bmp=await createImageBitmap(blob,{resizeWidth:320,resizeQuality:"medium"});
     const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;
@@ -388,7 +444,7 @@ async function loadThumbInto(meta,im){
   makeThumb(rec.blob).then(tb=>{if(tb)put("thumbs",{id:meta.id,blob:tb}).catch(()=>{})})}
 async function albumImages(albumId){
   const all=await tx("images","readonly",s=>reqP(s.index("albumId").getAll(albumId)));
-  return sortImgs(all)}
+  return sortImgs(all,albumId)}
 /* v55: deletion progress is counted in IMAGES, not folders. The old
    display only counted folders (0/1 for a single folder) and each
    folder's images were deleted in three giant transactions with no
@@ -445,6 +501,7 @@ async function executeDeletion(plan,hooks){
       localStorage.removeItem("ir-last-"+entry.albumId);
       localStorage.removeItem("ir-lastidx-"+entry.albumId);
       localStorage.removeItem("ir-lastview-"+entry.albumId);
+      localStorage.removeItem("ir-sortmode-"+entry.albumId);
       doneUnits++;report();
       await new Promise(r=>setTimeout(r,0));
     }catch(e){failedRoots.add(entry.rootId)}
@@ -510,7 +567,7 @@ window.addEventListener("popstate",async e=>{
   navStack.length=target;
   const top=navStack[navStack.length-1];
   const wasViewer=view==="viewer"&&top.t!=="viewer";
-  if(wasViewer){view="album";viewer.classList.remove("on");hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
+  if(wasViewer){view="album";viewer.classList.remove("on");unlockViewerScroll();hideUI();resetZoom();updateGridNav();dy=0;dx=0;paintTrack()}
   if(top.t==="album"){
     if(!albumList.length)await loadAlbums();
     const al=albumList.find(a=>a.id===top.id)||curAlbum;
@@ -523,13 +580,16 @@ function goHome(){
 $("backBtn").onclick=()=>{selectMode=false;selected.clear();goBack()};$("vBack").onclick=e=>{e.stopPropagation();goBack()};
 async function loadAlbums(){
   albumList=await getAll("albums");
-  albumList.sort(albumSortMode==="added"
-    ?(a,b)=>(a.created||0)-(b.created||0)||natural.compare(a.name,b.name)
-    :(a,b)=>natural.compare(a.name,b.name));
+  /* stable name-ordered base; each screen re-sorts its own list
+     with that folder's mode (v58 per-folder sort) */
+  albumList.sort((a,b)=>natural.compare(a.name,b.name));
   return albumList}
+function currentSortFolderId(){
+  return view==="album"&&curAlbum?curAlbum.id:null}
 function paintAlbumSortBtn(){
+  const mode=folderSortMode(currentSortFolderId());
   document.querySelectorAll("#albumSortSeg button").forEach(b=>
-    b.classList.toggle("on",b.dataset.asort===albumSortMode));
+    b.classList.toggle("on",b.dataset.asort===mode));
   updateSegThumbs()}
 function updateSegThumbs(){
   document.querySelectorAll(".seg").forEach(seg=>{
@@ -544,7 +604,8 @@ function updateSegThumbs(){
     if(btn.offsetWidth){
       th.style.width=btn.offsetWidth+"px";
       th.style.transform="translateX("+(btn.offsetLeft-btns[0].offsetLeft)+"px)"}})}
-function childrenOf(id){return albumList.filter(a=>a.parentId===id)}
+function childrenOf(id){
+  return sortAlbums(albumList.filter(a=>a.parentId===id),id)}
 function totalCount(al,seen){
   seen=seen||new Set();if(seen.has(al.id))return 0;seen.add(al.id);
   let n=al.count||0;
@@ -731,7 +792,11 @@ function buildAlbumCard(al){
   paintContBtn();
   cb.onclick=async e=>{e.stopPropagation();if(selectMode)return;
     await openAlbum(al);
-    openViewer(lastIdx>0&&al.count&&lastIdx<al.count?lastIdx:0)};
+    /* resume by image id so a per-folder sort change (v58) cannot
+       shift the continue position to a different page */
+    const lastId=localStorage.getItem("ir-last-"+al.id);
+    const byId=lastId?curImages.findIndex(im=>im.id===lastId):-1;
+    openViewer(byId>=0?byId:(lastIdx>0&&al.count&&lastIdx<al.count?lastIdx:0))};
   card.appendChild(cb);
   const btns=document.createElement("div");btns.className="btns";
   const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
@@ -780,7 +845,7 @@ async function showHome(fromPop){
   $("albumSortSeg").style.display="flex";
   updateSelBar();
   await loadAlbums();
-  const tops=albumList.filter(a=>!a.parentId);
+  const tops=sortAlbums(albumList.filter(a=>!a.parentId),null);
   const c=$("content");c.innerHTML="";
   updateSelBar();
   if(!tops.length){c.innerHTML='<div class="empty">フォルダーがありません</div>';return}
@@ -790,12 +855,15 @@ async function showHome(fromPop){
   const frag=document.createDocumentFragment();
   for(const al of tops)frag.appendChild(buildAlbumCard(al));
   grid.appendChild(frag);applyCols()}
+/* v58: the segment sets THIS folder's sort mode only (home sets
+   the home mode); other folders keep their own. It reorders this
+   folder's subfolders and files together. */
 document.querySelectorAll("#albumSortSeg button").forEach(b=>b.onclick=async()=>{
-  if(albumSortMode===b.dataset.asort)return;
-  albumSortMode=b.dataset.asort;
-  localStorage.setItem("ir-album-sort",albumSortMode);
-  paintAlbumSortBtn();refreshSegs();
-  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
+  const id=currentSortFolderId();
+  if(folderSortMode(id)===b.dataset.asort)return;
+  setFolderSortMode(id,b.dataset.asort);
+  paintAlbumSortBtn();
+  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
   else showHome(true)});
 
 async function openAlbum(al){
@@ -852,7 +920,7 @@ async function openAlbumRefresh(){
 /* ---------- album grid: navigation bar ---------- */
 function siblingAlbum(delta){
   if(!curAlbum)return null;
-  const sibs=albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null));
+  const sibs=sortAlbums(albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null)),curAlbum.parentId||null);
   const i=sibs.findIndex(a=>a.id===curAlbum.id);
   return i<0?null:(sibs[i+delta]||null)}
 function updateGridNav(){
@@ -1498,11 +1566,11 @@ function setIdx(page,anim){
 function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
   updateViewerFolderNav();$("vFolderNav").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
-/* v55: swiping toward the next page on the last page counts as a
-   center tap: show the viewer UI (top bar / page pill / prev-next
-   folder buttons) exactly as a center tap does. showUI() also
-   restarts the 2s auto-hide timer, and never toggles it off when
-   the UI is already visible. */
+/* v55/v56: swiping or tapping toward the next page on the last
+   page counts as a center tap: show the viewer UI (top bar / page
+   pill / prev-next folder buttons) exactly as a center tap does.
+   showUI() also restarts the 2s auto-hide timer, and never toggles
+   it off when the UI is already visible. */
 function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   $("vFolderNav").classList.add("hidden");
   clearTimeout(uiTimer)}
@@ -1513,7 +1581,7 @@ function readableAlbum(al,seen){
   return null}
 function viewerFolderTarget(delta){
   if(!curAlbum)return null;
-  const sibs=albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null));
+  const sibs=sortAlbums(albumList.filter(a=>(a.parentId||null)===(curAlbum.parentId||null)),curAlbum.parentId||null);
   const i=sibs.findIndex(a=>a.id===curAlbum.id);
   if(i<0)return null;
   for(let j=i+delta;j>=0&&j<sibs.length;j+=delta){
@@ -1567,9 +1635,27 @@ async function goViewerFolder(delta){
 for(const [id,delta] of [["vPrevFolderBtn",-1],["vNextFolderBtn",1]]){
   $(id).addEventListener("pointerdown",e=>e.stopPropagation());
   $(id).addEventListener("click",e=>{e.stopPropagation();goViewerFolder(delta)})}
+/* v58: background scroll lock. The grid behind the fixed viewer
+   used to stay scrollable, so its scrollbar showed at the right
+   edge while reading and wheel/touch could scroll it underneath.
+   Lock before measuring the viewer (removing the scrollbar can
+   widen the viewport), remember the grid position, and restore it
+   on close so browsing resumes exactly where it left off. */
+let viewerLocked=false,viewerScrollY=0;
+function lockViewerScroll(){
+  if(viewerLocked)return;viewerLocked=true;
+  viewerScrollY=window.scrollY||document.documentElement.scrollTop||0;
+  document.documentElement.classList.add("viewer-open");
+  document.body.classList.add("viewer-open")}
+function unlockViewerScroll(){
+  if(!viewerLocked)return;viewerLocked=false;
+  document.documentElement.classList.remove("viewer-open");
+  document.body.classList.remove("viewer-open");
+  window.scrollTo(0,viewerScrollY)}
 function openViewer(i){
   view="viewer";pushNav({t:"viewer"});
   $("vtitle").textContent=curAlbum?curAlbum.name:"";
+  lockViewerScroll();
   viewer.classList.add("on");refreshViewerW();hideUI();updateGridNav();updateViewerFolderNav();
   buildTrack();setIdx(i,false)}
 function closeViewer(fromPop){goBack()}
@@ -1663,7 +1749,12 @@ function endPointer(e){
   if(scale>1){if(scale<1.05)resetZoom();return}
   if(!moved){
     const x=e.clientX;
-    if(x<w*0.3)setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
+    /* v56: tapping toward the next page on the last page is a
+       center tap (showUI), same as the v55 swipe. Next is the
+       left zone in right-opening, the right zone in left-opening. */
+    const tapNext=dirMode==="right"?x<w*0.3:x>w*0.7;
+    if(tapNext&&unitIdx>=units.length-1){showUI();dx=0;dy=0;renderTrack(true)}
+    else if(x<w*0.3)setUnit(dirMode==="right"?unitIdx+1:unitIdx-1,true);
     else if(x>w*0.7)setUnit(dirMode==="right"?unitIdx-1:unitIdx+1,true);
     else{$("vtop").classList.contains("hidden")?showUI():hideUI();
       dx=0;dy=0;renderTrack(true)}
@@ -1690,7 +1781,21 @@ window.addEventListener("resize",()=>{refreshViewerW();if(view!=="viewer")return
   if(eff!==effSpread){const page=(units[unitIdx]||[0])[0];
     buildTrack();setIdx(page,false)}
   else renderTrack(false)});
-viewer.addEventListener("wheel",e=>{if(isVertical()||!e.ctrlKey)return;e.preventDefault();
+/* v58: belt-and-braces against background scrolling on browsers
+   where overflow:hidden alone does not stop touch scrolling
+   (older iOS Safari): swallow touchmove inside the viewer except
+   on the vertical-reading column, which scrolls natively. The
+   settings drawer lives outside #viewer, so its panel still
+   scrolls. Pointer-event paging/pinch is unaffected. */
+viewer.addEventListener("touchmove",e=>{
+  if(isVertical()&&e.target.closest("#verticalTrack"))return;
+  e.preventDefault()},{passive:false});
+viewer.addEventListener("gesturestart",e=>{
+  if(!isVertical())e.preventDefault()});
+viewer.addEventListener("wheel",e=>{if(isVertical())return;
+  /* v58: plain wheel must not scroll the grid behind the viewer;
+     only Ctrl+wheel zooms (as before) */
+  e.preventDefault();if(!e.ctrlKey)return;
   scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
@@ -1705,6 +1810,7 @@ document.addEventListener("keydown",e=>{
 /* ---------- settings (right-side drawer, v41) ---------- */
 function openSettings(){$("settings").classList.add("on");
   $("settings").setAttribute("aria-hidden","false");
+  applyBrightness();
   requestAnimationFrame(updateSegThumbs)}
 function closeSettings(){$("settings").classList.remove("on");
   $("settings").setAttribute("aria-hidden","true")}
@@ -1733,17 +1839,15 @@ document.querySelectorAll("#settings .seg button").forEach(b=>{
     else if(k==="spreadLine"){spreadLine=v;localStorage.setItem("ir-spread-line",v);applySpreadLine()}
     else if(k==="bg"){bgMode=v;localStorage.setItem("ir-bg",v);applyBg()}
     else if(k==="cols"){colsMode=v;localStorage.setItem("ir-cols",v);applyCols()}
-    else if(k==="albumSort"){albumSortMode=v;localStorage.setItem("ir-album-sort",v);
-      paintAlbumSortBtn();refreshSegs();
-      if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
-      else if(view==="home")showHome(true);
-      return}
-    else if(k==="sort"){sortMode=v;localStorage.setItem("ir-sort",v);
-      refreshSegs();
-      if(view==="album")openAlbumRefresh();else if(view==="home")showHome(true);
-      return}
     refreshSegs()}});
-refreshSegs();applySpreadLine();paintAlbumSortBtn();
+/* v57: brightness slider applies live (visible behind the drawer
+   when opened from the viewer) and persists immediately */
+$("brightnessRange").addEventListener("input",e=>{
+  brightness=clampBrightness(e.target.value);
+  localStorage.setItem("ir-brightness",String(brightness));
+  applyBrightness()});
+$("brightnessRange").addEventListener("keydown",e=>e.stopPropagation());
+refreshSegs();applySpreadLine();applyBrightness();paintAlbumSortBtn();
 window.addEventListener("resize",updateSegThumbs);
 
 /* ---------- service worker / auto update ---------- */
