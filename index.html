@@ -129,10 +129,11 @@ html,body{overflow-x:clip}
 #selbar button:disabled{opacity:.45;cursor:default}
 #delProgress{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:65;display:none;pointer-events:none;width:min(420px,92vw)}
 #delProgress.on{display:block}
-#delProgress .box{background:rgba(22,27,34,.96);border:1px solid #30363d;border-radius:12px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
-#delProgress .label{font-size:14px;margin-bottom:8px}
-#delProgress .bar>i{background:#f85149}
-#delProgress .sub{color:#8b949e;font-size:12px;margin-top:6px;display:flex;justify-content:space-between}
+/* v54: same look/position as the import (読み込み中) pill */
+#delProgress .box{background:rgba(22,27,34,.97);border:1px solid #4493f8;border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+#delProgress .label{font-size:15px;font-weight:600;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#delProgress .sub{color:#c9d1d9;font-size:13px;margin-top:7px;display:flex;justify-content:space-between;gap:10px}
+#delProgPct{font-weight:700;color:#4493f8}
 #selbar.on{display:flex}
 #selbar .n{flex:1;font-size:14px}
 .card.sel{outline:2px solid #4493f8;outline-offset:-2px}
@@ -211,6 +212,9 @@ body.dir-right .page.spread:not(.single) .slot:last-child img.fullImg{left:auto;
 #vFolderNav button{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(22,27,34,.92);border:1px solid #30363d;border-radius:12px;color:#e6edf3;touch-action:manipulation}
 #vFolderNav button:active{background:rgba(48,54,61,.95)}
 #vFolderNav button:disabled{opacity:.38;cursor:default}
+/* v54: small non-blocking hint shown when swiping past the last page */
+#endHint{position:absolute;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:rgba(22,27,34,.92);border:1px solid #30363d;color:#e6edf3;border-radius:12px;padding:10px 16px;font-size:14px;line-height:1.5;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90vw;white-space:nowrap}
+#endHint.on{opacity:1}
 /* v45: folder navigation bar (always shown while browsing) - up one level / home / prev / next album
    are separate buttons (the old single button said "home" but only
    went up one level) */
@@ -288,6 +292,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
     <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <button id="pagePill" class="hidden"></button>
+  <div id="endHint">最後のページです<br>真ん中タップでフォルダー移動</div>
   <div id="vFolderNav" class="hidden">
     <button id="vPrevFolderBtn">前のフォルダー</button>
     <button id="vNextFolderBtn">次のフォルダー</button>
@@ -297,7 +302,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v53";
+const VERSION="v54";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -602,7 +607,13 @@ $("selDelete").onclick=async()=>{
   if(deleting||!selected.size)return;
   const ids=[...selected],total=ids.length;
   if(!confirm(total+" フォルダーを削除しますか？"))return;
-  deleting=true;updateSelBar();paintDelProgress(0,total);
+  deleting=true;paintDelProgress(0,total);
+  /* v54: leave select mode immediately and keep the progress pill
+     non-blocking (pointer-events:none) so browsing/reading continues
+     while deletion runs in the background, like background import */
+  selectMode=false;selected.clear();updateSelBar();
+  if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else if(view!=="viewer")showHome(true);
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   let done=0,failed=0;
   for(const id of ids){
@@ -614,9 +625,12 @@ $("selDelete").onclick=async()=>{
     await new Promise(r=>requestAnimationFrame(r))}
   deleting=false;
   $("delProgress").classList.remove("on");
-  selectMode=false;selected.clear();
-  if(view==="album"&&curAlbum)await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
-  else await showHome(true);
+  /* refresh the grid only if the user is looking at it; never disturb
+     the viewer if they went off reading during the deletion */
+  if(view==="album"&&curAlbum&&!ids.includes(curAlbum.id))
+    await renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else if(view==="album"&&curAlbum)await showHome(true);
+  else if(view!=="viewer")await showHome(true);
   toast(failed?done+"件削除しました（"+failed+"件失敗）":done+"件削除しました",4500)};
 
 function buildAlbumCard(al){
@@ -658,14 +672,23 @@ function buildAlbumCard(al){
   const ob=document.createElement("button");ob.className="openBtn";ob.textContent="開く";
   ob.onclick=e=>{e.stopPropagation();if(!selectMode)openAlbum(al)};
   const db2=document.createElement("button");db2.className="delBtn";db2.textContent="削除";
-  db2.onclick=async e=>{e.stopPropagation();if(selectMode)return;
+  db2.onclick=async e=>{e.stopPropagation();if(selectMode||deleting)return;
     if(!confirm("「"+al.name+"」を削除しますか？"+(subN?"（サブフォルダーも削除されます）":"")))return;
-    await deleteAlbum(al.id);toast("削除しました");
-    if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true});
-    else showHome(true)};
+    /* v54: single delete shows the same non-blocking 削除中 pill as
+       bulk delete; browsing/reading stays usable while it runs */
+    deleting=true;db2.disabled=true;paintDelProgress(0,1);
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    let ok=true;
+    try{await deleteAlbum(al.id)}catch(err){ok=false}
+    paintDelProgress(1,1);
+    await new Promise(r=>requestAnimationFrame(r));
+    deleting=false;$("delProgress").classList.remove("on");
+    if(view==="album"&&curAlbum&&curAlbum.id!==al.id)
+      renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+    else if(view!=="viewer")showHome(true);
+    toast(ok?"削除しました":"削除に失敗しました")};
   btns.append(ob,db2);card.appendChild(btns);
   card.onclick=()=>{
-    if(deleting)return;
     if(selectMode){
       selected.has(al.id)?selected.delete(al.id):selected.add(al.id);
       card.classList.toggle("sel",selected.has(al.id));updateSelBar();return}
@@ -786,7 +809,7 @@ function updateGridNav(){
     $("gridNextBtn").title=next?next.name:""}}
 async function goSibling(delta){
   const target=siblingAlbum(delta);
-  if(!target||deleting)return;
+  if(!target)return;
   selectMode=false;selected.clear();
   /* replace the current history entry: prev/next is a sideways move,
      so "戻る" still goes up one level, not to the previous sibling */
@@ -796,7 +819,7 @@ async function goSibling(delta){
   await transitionTo(delta,()=>renderAlbum(target))}
 const gridNavAt={};
 function gridNavTap(fn){return e=>{e.preventDefault();e.stopPropagation();
-  if(e.currentTarget.disabled||deleting)return;
+  if(e.currentTarget.disabled)return;
   /* pointerdown already fired for this tap; ignore its click twin,
      but let other buttons (or a deliberate second tap) through */
   const now=performance.now(),id=e.currentTarget.id;
@@ -1411,6 +1434,11 @@ function setIdx(page,anim){
 function showUI(){ viewer.classList.add("ui-on");$("vtop").classList.remove("hidden");$("pagePill").classList.remove("hidden");
   updateViewerFolderNav();$("vFolderNav").classList.remove("hidden");
   clearTimeout(uiTimer);uiTimer=setTimeout(hideUI,2000)}
+let endHintTimer=null;
+function showEndHint(){
+  const h=$("endHint");h.classList.add("on");
+  clearTimeout(endHintTimer);
+  endHintTimer=setTimeout(()=>h.classList.remove("on"),2600)}
 function hideUI(){ viewer.classList.remove("ui-on");$("vtop").classList.add("hidden");$("pagePill").classList.add("hidden");
   $("vFolderNav").classList.add("hidden");
   clearTimeout(uiTimer)}
@@ -1584,9 +1612,12 @@ function endPointer(e){
   const back=dirMode==="right"?(dragTargetDx<-w*0.18||vel<-0.45):(dragTargetDx>w*0.18||vel>0.45);
   /* carry a capped slice of finger velocity into the settle speed */
   const inertiaVel=Math.sign(vel)*Math.min(Math.abs(vel),2.4)*0.7;
-  if(fwd)setUnit(unitIdx+1,true,inertiaVel);
+  if(fwd&&unitIdx>=units.length-1){dx=0;dy=0;animateTo(baseX(),null,inertiaVel);showEndHint()}
+  else if(fwd)setUnit(unitIdx+1,true,inertiaVel);
   else if(back)setUnit(unitIdx-1,true,inertiaVel);
-  else{dx=0;dy=0;animateTo(baseX(),null,inertiaVel)}}
+  else{dx=0;dy=0;animateTo(baseX(),null,inertiaVel);
+    const towardNext=dirMode==="right"?mx>40:mx<-40;
+    if(towardNext&&unitIdx>=units.length-1)showEndHint()}}
 viewer.addEventListener("pointerup",endPointer);
 viewer.addEventListener("pointercancel",endPointer);
 window.addEventListener("resize",()=>{refreshViewerW();if(view!=="viewer")return;
