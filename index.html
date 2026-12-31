@@ -331,7 +331,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v59";
+const VERSION="v60";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -1548,23 +1548,18 @@ function animateTo(target,onDone,initVel){
   animating=true;animDoneCb=onDone||null;ensurePaintedRange(unitIdx-1,unitIdx+1);
   animUntil=performance.now()+dur+32;
   vel=0; /* consumed: a later tap/key turn must not inherit flick speed */
-  /* v59: velocity-matched easing. easeOutCubic starts at 3x the
-     average speed, so a tap jumped from rest to ~2.8px/ms in the
-     first frame and a swipe suddenly accelerated away from the
-     finger's speed on release -- both read as a gaku at the start
-     of the turn. A cubic Hermite with the initial slope matched to
-     the incoming velocity (gentle 1.4x average for a tap from
-     rest) and zero slope at landing keeps the same duration and
-     soft landing without the initial lurch. */
-  const m0=isSwipe
-    ?Math.max(0.6,Math.min(2,Math.abs(initVel||0)*dur/Math.max(1,Math.abs(dist))))
-    :1.4;
+  /* v60: slide speed/curve reverted to v58 at the user's request.
+     The v59 velocity-matched Hermite easing changed how the slide
+     starts moving, so the plain easeOutCubic from v53/v58 is back:
+     same duration formula above, same curve, same landing. The
+     v59 processing-lightening around the slide (deferred window
+     narrowing / full swaps / settle work) is kept, as it does not
+     change the slide's speed or curve. */
   let t0=null;const dyFrom=dy;
   const step=now=>{
     if(t0===null)t0=now;
     const t=Math.min(1,(now-t0)/dur);
-    const t2=t*t,t3=t2*t;
-    const e=(-2*t3+3*t2)+m0*(t3-2*t2+t); /* Hermite, e(0)=0 e(1)=1 e'(1)=0 */
+    const e=1-Math.pow(1-t,3); /* easeOutCubic, as in v58 */
     trackX=from+dist*e;dy=dyFrom*(1-e);paintTrack();
     if(t<1){animRaf=requestAnimationFrame(step);return}
     animRaf=0;animating=false;trackX=target;dy=0;paintTrack();
