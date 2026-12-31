@@ -413,6 +413,44 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
   #folderBtn,#zipBtn{padding:0 4px}
   #bulkBtn{padding:0 8px}
 }
+
+/* v63: page-jump dialog, recent folders, categorized settings.
+   v64: grid/list toggle, bookmarks, search, progress and backup
+   removed at the user's request. Design tokens from v61 kept;
+   slide speed/curve untouched. */
+#settings .setGroup{font-size:16px;font-weight:700;color:var(--label);
+  margin:24px 0 12px;padding-top:16px;border-top:1px solid var(--sep)}
+#settings .panel>.setGroup:first-of-type{margin-top:56px;padding-top:0;border-top:none}
+#settings .panel>label:first-of-type{margin-top:0}
+#settings #resetBtn{width:min(242px,100%);display:block}
+#settings #resetBtn{color:var(--red)}
+.recentList{display:flex;flex-direction:column;gap:8px;margin-bottom:24px}
+.recentRow{display:flex;align-items:center;gap:12px;background:var(--surface);
+  border:1px solid var(--sep);border-radius:16px;padding:12px 16px;cursor:pointer;min-height:44px}
+.recentRow .rMain{flex:1;min-width:0}
+.recentRow .rName{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recentRow .rSub{color:var(--label2);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recentRow button{flex:none}
+#pageDialog{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);
+  display:none;align-items:center;justify-content:center;padding:16px;touch-action:none}
+#pageDialog.on{display:flex}
+#pageDialog .panel{width:min(360px,100%);background:var(--surface);border:1px solid var(--sep-strong);
+  border-radius:20px;padding:24px;box-shadow:0 16px 48px rgba(0,0,0,.55)}
+#pageDialog h2{font-size:20px;margin:0 0 8px}
+#pageDialog .cur{color:var(--label2);font-size:14px;margin-bottom:16px}
+#pageDialog label{display:block;font-size:14px;font-weight:700;color:var(--label2);margin-bottom:8px}
+#pageInput{width:100%;min-height:52px;font:inherit;font-size:20px;text-align:center;
+  border-radius:12px;border:1px solid var(--sep-strong);background:var(--raised);color:var(--label);padding:8px}
+#pageErr{color:var(--red);font-size:14px;min-height:24px;margin-top:8px}
+#pageDialog .row{display:flex;gap:8px;margin-top:8px}
+#pageDialog .row button{flex:1;min-height:48px}
+.imgErr{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:var(--label2);font-size:14px;padding:16px;text-align:center;background:var(--surface)}
+.cell .imgErr{font-size:12px}
+@media (max-width:560px){
+  .recentRow{padding:12px}
+  .recentRow button{padding:8px 12px}
+}
 @media (prefers-reduced-motion:reduce){
   button{transition:none}
   button:active{transform:none}
@@ -443,18 +481,23 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
 
 <div id="settings" aria-hidden="true"><div class="panel" id="settingsPanel">
 <button id="settingsCloseBtn" aria-label="設定を閉じる" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+<h2 class="setGroup">読書設定</h2>
 <label>読み方</label><div class="seg" data-seg="readMode"><button data-k="readMode" data-v="horizontal">横読み</button><button data-k="readMode" data-v="vertical">縦読み</button></div>
 <label>ページの開き方</label><div class="seg" data-seg="dir"><button data-k="dir" data-v="left">左開き</button><button data-k="dir" data-v="right">右開き</button></div>
 <label>見開き表示</label><div class="seg" data-seg="spread"><button data-k="spread" data-v="on">あり</button><button data-k="spread" data-v="off">なし</button></div>
 <label>1枚目を見開きにする</label><div class="seg" data-seg="firstSpread"><button data-k="firstSpread" data-v="yes">する</button><button data-k="firstSpread" data-v="no">しない</button></div>
 <label>見開きの真ん中に黒線</label><div class="seg" data-seg="spreadLine"><button data-k="spreadLine" data-v="on">入れる</button><button data-k="spreadLine" data-v="off">入れない</button></div>
+<h2 class="setGroup">表示設定</h2>
 <label>背景色</label><div class="seg" data-seg="bg"><button data-k="bg" data-v="black">黒</button><button data-k="bg" data-v="gray">グレー</button><button data-k="bg" data-v="white">白</button></div>
 <label class="brightLabel" for="brightnessRange"><span>画面の明るさ</span><span id="brightnessVal">100</span></label><div class="brightWrap"><input id="brightnessRange" type="range" min="0" max="100" step="1" value="100" aria-label="画面の明るさ"></div>
 <label>グリッド列数</label><div class="seg" data-seg="cols"><button data-k="cols" data-v="auto">自動</button><button data-k="cols" data-v="2">2</button><button data-k="cols" data-v="3">3</button><button data-k="cols" data-v="4">4</button><button data-k="cols" data-v="5">5</button></div>
 <!-- v58: sort order (folders and files) lives on each folder
      screen's segment (#albumSortSeg) and is stored per folder,
      so neither sort setting is duplicated in this drawer -->
-<button id="updateBtn">更新を確認</button><div class="ver2" id="verLabel2"></div>
+<h2 class="setGroup">アプリ設定</h2>
+<button id="updateBtn">更新を確認</button>
+<button id="resetBtn">設定を初期状態に戻す</button>
+<div class="ver2" id="verLabel2"></div>
 </div></div>
 
 <div id="progress"><div class="box">
@@ -482,17 +525,30 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
     <button class="iconbtn" id="vBack">←</button>
     <div id="vtitle"></div><button id="vMenu" aria-label="設定" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
-  <button id="pagePill" class="hidden"></button>
+  <button id="pagePill" class="hidden" aria-label="ページ番号。タップでページ移動"></button>
   <div id="vFolderNav" class="hidden">
     <button id="vPrevFolderBtn">前のフォルダー</button>
     <button id="vNextFolderBtn">次のフォルダー</button>
   </div>
 </div>
+<div id="pageDialog" role="dialog" aria-modal="true" aria-labelledby="pageDialogTitle">
+  <form class="panel" id="pageForm" novalidate>
+    <h2 id="pageDialogTitle">ページ移動</h2>
+    <div class="cur" id="pageCur"></div>
+    <label for="pageInput">ページ番号</label>
+    <input id="pageInput" type="number" inputmode="numeric" min="1" step="1" autocomplete="off">
+    <div id="pageErr" role="alert"></div>
+    <div class="row">
+      <button type="button" id="pageCancel">キャンセル</button>
+      <button type="submit" class="primary" id="pageGo">移動</button>
+    </div>
+  </form>
+</div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const VERSION="v62";
+const VERSION="v64";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -663,6 +719,7 @@ async function executeDeletion(plan,hooks){
       localStorage.removeItem("ir-lastidx-"+entry.albumId);
       localStorage.removeItem("ir-lastview-"+entry.albumId);
       localStorage.removeItem("ir-sortmode-"+entry.albumId);
+      localStorage.removeItem("ir-bookmarks-"+entry.albumId);
       doneUnits++;report();
       await new Promise(r=>setTimeout(r,0));
     }catch(e){failedRoots.add(entry.rootId)}
@@ -844,6 +901,7 @@ function selectableAlbums(){
     :albumList.filter(a=>!a.parentId)}
 function fmtDate(t){if(!t)return"";const d=new Date(+t);
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+
 function updateSelBar(){
   $("selbar").classList.toggle("on",selectMode);
   document.body.classList.toggle("selecting",selectMode);
@@ -928,7 +986,10 @@ function buildAlbumCard(al){
   const check=document.createElement("div");check.className="check";check.textContent="✓";
   card.appendChild(check);
   const th=document.createElement("div");th.className="thumb";
-  const im=document.createElement("img");im.loading="lazy";im.decoding="async";th.appendChild(im);
+  const im=document.createElement("img");im.loading="lazy";im.decoding="async";im.alt="";
+  im.onerror=()=>{if(!th.querySelector(".imgErr")){const e=document.createElement("div");
+    e.className="imgErr";e.textContent="画像を読み込めません";th.appendChild(e)}};
+  th.appendChild(im);
   const subN=childrenOf(al.id).length;
   if(subN){const badge=document.createElement("div");badge.className="subBadge";
     badge.textContent="サブフォルダー "+subN;th.appendChild(badge)}
@@ -999,6 +1060,45 @@ function buildAlbumCard(al){
         loadThumbInto(m[0],im)}}})();
   return card}
 
+function renderHomeList(container){
+  container.innerHTML="";
+  /* v63: recently read folders (history), newest first, capped so
+     the home screen stays uncluttered */
+  if(!selectMode){
+    const recent=albumList
+      .filter(a=>localStorage.getItem("ir-last-"+a.id)&&
+        localStorage.getItem("ir-lastview-"+a.id))
+      .sort((a,b)=>(+localStorage.getItem("ir-lastview-"+b.id))-
+        (+localStorage.getItem("ir-lastview-"+a.id)))
+      .slice(0,6);
+    if(recent.length){
+      const h=document.createElement("div");h.className="subhead";
+      h.textContent="最近読んだフォルダー";container.appendChild(h);
+      const list=document.createElement("div");list.className="recentList";
+      for(const al of recent){
+        const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);
+        const row=document.createElement("div");row.className="recentRow";
+        const main=document.createElement("div");main.className="rMain";
+        const nm=document.createElement("div");nm.className="rName";nm.textContent=al.name;
+        const sub=document.createElement("div");sub.className="rSub";
+        sub.textContent="最終閲覧 "+fmtDate(localStorage.getItem("ir-lastview-"+al.id));
+        main.append(nm,sub);
+        const btn=document.createElement("button");btn.className="primary";
+        btn.textContent="続きから";
+        const go=async e=>{e.stopPropagation();await openAlbum(al);
+          const lastId=localStorage.getItem("ir-last-"+al.id);
+          const byId=lastId?curImages.findIndex(im=>im.id===lastId):-1;
+          openViewer(byId>=0?byId:Math.min(lastIdx,Math.max(0,curImages.length-1)))};
+        btn.onclick=go;row.onclick=go;
+        row.append(main,btn);list.appendChild(row)}
+      container.appendChild(list)}}
+  const tops=sortAlbums(albumList.filter(a=>!a.parentId),null);
+  const h=document.createElement("div");h.className="subhead";
+  h.textContent="メインフォルダー";container.appendChild(h);
+  const grid=document.createElement("div");grid.className="grid";container.appendChild(grid);
+  const frag=document.createDocumentFragment();
+  for(const al of tops)frag.appendChild(buildAlbumCard(al));
+  grid.appendChild(frag);applyCols()}
 async function showHome(fromPop){
   view="home";curAlbum=null;navStack=[{t:"home"}];revokeUrls();
   updateGridNav();paintAlbumSortBtn();
@@ -1008,16 +1108,13 @@ async function showHome(fromPop){
   $("albumSortSeg").style.display="flex";
   updateSelBar();
   await loadAlbums();
-  const tops=sortAlbums(albumList.filter(a=>!a.parentId),null);
+  const tops=albumList.filter(a=>!a.parentId);
   const c=$("content");c.innerHTML="";
   updateSelBar();
-  if(!tops.length){c.innerHTML='<div class="empty">フォルダーがありません</div>';return}
-  const h=document.createElement("div");h.className="subhead";
-  h.textContent="メインフォルダー";c.appendChild(h);
-  const grid=document.createElement("div");grid.className="grid";c.appendChild(grid);
-  const frag=document.createDocumentFragment();
-  for(const al of tops)frag.appendChild(buildAlbumCard(al));
-  grid.appendChild(frag);applyCols()}
+  if(!tops.length){
+    c.innerHTML='<div class="empty">フォルダーがありません</div>';return}
+  const listBox=document.createElement("div");c.appendChild(listBox);
+  renderHomeList(listBox)}
 /* v58: the segment sets THIS folder's sort mode only (home sets
    the home mode); other folders keep their own. It reorders this
    folder's subfolders and files together. */
@@ -1071,8 +1168,12 @@ async function renderAlbum(al,opts){
     curImages.forEach((img,i)=>{
       const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
       if(img.id===lastId)cell.classList.add("last");
-      cell.classList.add("skel");const _im=document.createElement("img");
-      _im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
+      cell.classList.add("skel");const _im=document.createElement("img");_im.alt="";
+      _im.onload=()=>cell.classList.remove("skel");
+      _im.onerror=()=>{cell.classList.remove("skel");
+        if(!cell.querySelector(".imgErr")){const e=document.createElement("div");
+          e.className="imgErr";e.textContent="読み込めません";cell.appendChild(e)}};
+      cell.appendChild(_im);
       cell.onclick=()=>openViewer(i);
       frag.appendChild(cell);cells.push(cell)});
     grid.appendChild(frag);
@@ -1934,10 +2035,35 @@ function openViewer(i){
   viewer.classList.add("on");refreshViewerW();hideUI();updateGridNav();updateViewerFolderNav();
   buildTrack();setIdx(i,false)}
 function closeViewer(fromPop){goBack()}
-$("pagePill").onclick=e=>{e.stopPropagation();
-  const v=prompt("ページ番号",String((units[unitIdx]||[0])[0]+1));
-  if(v){const n=parseInt(v,10);if(n>=1&&n<=curImages.length)setIdx(n-1,true)}
-  showUI()};
+/* v63: dedicated page-jump dialog instead of prompt() */
+function openPageDialog(){
+  if(!curImages.length)return;
+  clearTimeout(uiTimer);
+  const cur=(units[unitIdx]||[0])[0]+1;
+  $("pageCur").textContent="現在 "+cur+" / "+curImages.length+" ページ";
+  const input=$("pageInput");
+  input.min="1";input.max=String(curImages.length);input.value=String(cur);
+  $("pageErr").textContent="";
+  $("pageDialog").classList.add("on");
+  setTimeout(()=>{input.focus();input.select()},50)}
+function closePageDialog(){$("pageDialog").classList.remove("on")}
+$("pagePill").onclick=e=>{e.stopPropagation();openPageDialog()};
+$("pageCancel").onclick=()=>{closePageDialog();showUI()};
+$("pageDialog").addEventListener("pointerdown",e=>e.stopPropagation());
+$("pageDialog").addEventListener("click",e=>{
+  e.stopPropagation();
+  if(e.target===$("pageDialog")){closePageDialog();showUI()}});
+$("pageForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const raw=$("pageInput").value.trim();
+  const n=Number(raw);
+  if(!raw||!Number.isInteger(n)||n<1||n>curImages.length){
+    $("pageErr").textContent="1〜"+curImages.length+" のページ番号を入力してください";
+    $("pageInput").focus();$("pageInput").select();return}
+  closePageDialog();setIdx(n-1,true);showUI()});
+$("pageInput").addEventListener("keydown",e=>{
+  e.stopPropagation();
+  if(e.key==="Escape"){closePageDialog();showUI()}});
 
 verticalTrack.addEventListener("scroll",()=>{
   if(view!=="viewer"||!isVertical()||verticalScrollRaf)return;
@@ -2097,6 +2223,8 @@ viewer.addEventListener("wheel",e=>{if(isVertical())return;
   scale=Math.max(1,Math.min(4,scale*(e.deltaY<0?1.1:0.9)));
   if(scale===1){panX=0;panY=0}applyZoom()},{passive:false});
 document.addEventListener("keydown",e=>{
+  if($("pageDialog").classList.contains("on")){
+    if(e.key==="Escape"){closePageDialog();showUI()}return}
   if(e.key==="Escape"&&$("settings").classList.contains("on")){closeSettings();return}
   if(view!=="viewer")return;
   if(isVertical()&&(e.key==="ArrowDown"||e.key==="PageDown")){e.preventDefault();setUnit(unitIdx+1,true);return}
@@ -2168,11 +2296,48 @@ if("serviceWorker" in navigator){
       if(document.visibilityState==="visible")reg.update().catch(()=>{})});
     window.addEventListener("online",()=>reg.update().catch(()=>{}));
   }).catch(()=>{})}
+/* v63: reset only the settings (reading data and per-folder sort
+   are kept). */
+$("resetBtn").onclick=async()=>{
+  if(!confirm("設定を初期状態に戻しますか？\n（読書履歴・並び順は残ります）"))return;
+  ["ir-read-mode","ir-dir","ir-spread","ir-first-spread","ir-spread-line",
+   "ir-bg","ir-brightness","ir-cols","ir-list-mode"]
+    .forEach(k=>localStorage.removeItem(k));
+  readMode="horizontal";dirMode="left";spreadMode="off";firstSpread="yes";
+  spreadLine="off";bgMode="black";brightness=100;colsMode="auto";
+  applyDir();applySpreadLine();applyBg();applyBrightness();applyCols();refreshSegs();
+  if(view==="viewer"){const page=idx;buildTrack();setIdx(page,false)}
+  else if(view==="album"&&curAlbum)renderAlbum(curAlbum,{keepUrls:true,keepScroll:true});
+  else if(view==="home")showHome(true);
+  toast("設定を初期状態に戻しました")};
+/* v63: distinguish update found / already latest / communication
+   failure instead of always reporting "最新版です". */
 $("updateBtn").onclick=async()=>{
   closeSettings();
-  if(swReg){toast("更新を確認中…");await swReg.update().catch(()=>{});
-    setTimeout(()=>toast("最新版です（"+VERSION+"）"),1200)}
-  else toast("更新を確認できませんでした")};
+  if(!("serviceWorker" in navigator)||!swReg){
+    toast("更新を確認できませんでした");return}
+  if(!navigator.onLine){
+    toast("通信できませんでした（オフライン）");return}
+  toast("更新を確認中…");
+  try{
+    await swReg.update();
+  }catch(_){
+    toast("通信できませんでした（更新確認に失敗）");return}
+  /* an installing/waiting worker means a new version was found;
+     controllerchange (above) reloads into it automatically */
+  const found=swReg.installing||swReg.waiting;
+  if(found)toast("新しいバージョンがあります。更新しています…");
+  else{
+    /* update() can resolve just before installing appears */
+    const late=await new Promise(res=>{
+      let done=false;
+      const onFound=()=>{if(!done){done=true;res(true)}};
+      swReg.addEventListener("updatefound",onFound,{once:true});
+      setTimeout(()=>{if(!done){done=true;
+        swReg.removeEventListener("updatefound",onFound);
+        res(!!(swReg.installing||swReg.waiting))}},1500)});
+    toast(late?"新しいバージョンがあります。更新しています…"
+      :"最新版です（"+VERSION+"）")}};
 
 async function migrateHierarchy(){
   /* v36: turn the old flat albums into main/sub hierarchy using each
