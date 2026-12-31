@@ -417,7 +417,8 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
 /* v63: page-jump dialog, recent folders, categorized settings.
    v64: grid/list toggle, bookmarks, search, progress and backup
    removed at the user's request. Design tokens from v61 kept;
-   slide speed/curve untouched. */
+   slide speed/curve untouched.
+   v65: home shows only the last opened folder. */
 #settings .setGroup{font-size:16px;font-weight:700;color:var(--label);
   margin:24px 0 12px;padding-top:16px;border-top:1px solid var(--sep)}
 #settings .panel>.setGroup:first-of-type{margin-top:56px;padding-top:0;border-top:none}
@@ -548,7 +549,7 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
 
 <script>
 "use strict";
-const VERSION="v64";
+const VERSION="v65";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -1062,18 +1063,18 @@ function buildAlbumCard(al){
 
 function renderHomeList(container){
   container.innerHTML="";
-  /* v63: recently read folders (history), newest first, capped so
-     the home screen stays uncluttered */
+  /* v63: recently read folders (history), newest first.
+     v65: only the single most recently opened folder is shown. */
   if(!selectMode){
     const recent=albumList
       .filter(a=>localStorage.getItem("ir-last-"+a.id)&&
         localStorage.getItem("ir-lastview-"+a.id))
       .sort((a,b)=>(+localStorage.getItem("ir-lastview-"+b.id))-
         (+localStorage.getItem("ir-lastview-"+a.id)))
-      .slice(0,6);
+      .slice(0,1);
     if(recent.length){
       const h=document.createElement("div");h.className="subhead";
-      h.textContent="最近読んだフォルダー";container.appendChild(h);
+      h.textContent="最後に開いたフォルダー";container.appendChild(h);
       const list=document.createElement("div");list.className="recentList";
       for(const al of recent){
         const lastIdx=+(localStorage.getItem("ir-lastidx-"+al.id)||0);

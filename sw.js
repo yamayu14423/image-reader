@@ -1,4 +1,4 @@
-/* Image Reader service worker (v64).
+/* Image Reader service worker (v65).
    Safety rules:
    - Only caches whose name starts with this app's own prefix
      ("image-reader-") are ever deleted; other apps sharing the
@@ -9,7 +9,7 @@
    - Navigations are network-first (a republished version is
      picked up immediately) with the cached shell as the offline
      fallback, so reading keeps working without a connection. */
-const CACHE = "image-reader-v64";
+const CACHE = "image-reader-v65";
 const CACHE_PREFIX = "image-reader-";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
