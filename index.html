@@ -377,23 +377,41 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
 #gridNav #gridHomeBtn:active{background:var(--accent)}
 #toast{background:rgba(40,44,54,.94);border:1px solid var(--sep-strong);color:var(--label);
   border-radius:99px;padding:12px 20px;font-size:14px;box-shadow:0 8px 32px rgba(0,0,0,.45)}
+/* v62: phone portrait layout. v61 squeezed folder / ZIP / bulk /
+   sort into one row, so the 名前順・追加順 segment shrank to 92px
+   (84px under 380px) and its labels overflowed the thumb, and the
+   bottom nav split four equal columns so 前のフォルダー・
+   次のフォルダー (7 glyphs at 14px) did not fit their buttons.
+   Portrait now wraps the toolbar to two rows instead of shrinking
+   text: import + bulk on row 1, the sort segment alone on row 2
+   at a comfortable 200px, right-aligned under the bulk button.
+   #sortRow becomes display:contents so its children join the wrap;
+   the import buttons keep their reserved (visibility:hidden) space
+   inside a folder, so bulk/sort never shift between screens.
+   The bottom nav gives prev/next a larger flex share than
+   back/home, with tighter padding/gap so all four labels fit at
+   360px. Landscape (>560px) keeps the v61 single row. */
 @media (max-width:560px){
   main{padding:12px}
-  .importRow{gap:4px}
-  #folderBtn,#zipBtn{padding:0 6px;font-size:14px}
-  #sortRow{gap:4px}
-  #bulkBtn{padding:0 6px;font-size:14px}
-  #albumSortSeg{width:92px}
+  .importRow{flex-wrap:wrap;gap:0 8px}
+  /* forced line break after the bulk button, so the two-row layout
+     is the same at 360px and 420px instead of depending on whether
+     the bulk button happens to fit on row 1 */
+  .importRow::after{content:"";order:2;flex-basis:100%;height:0}
+  #folderBtn{order:1;flex:0 1 132px;min-width:0;padding:0 8px}
+  #zipBtn{order:1;flex:0 1 100px;min-width:0;padding:0 8px}
+  #sortRow{display:contents}
+  #bulkBtn{order:1;flex:none;margin-left:auto;padding:0 12px}
+  #albumSortSeg{order:3;flex:0 0 min(200px,62vw);width:min(200px,62vw);margin:8px 0 0 auto}
+  #gridNav{width:calc(100vw - 16px);gap:4px;padding:6px}
+  #gridNav button{padding:6px 0;letter-spacing:0;overflow:hidden;text-overflow:ellipsis}
+  #gridNav #gridUpBtn{flex:.82 1 0}
+  #gridNav #gridHomeBtn{flex:.74 1 0}
+  #gridNav #gridPrevBtn,#gridNav #gridNextBtn{flex:1.47 1 0}
 }
-@media (max-width:380px){
-  main{padding:8px}
-  .importRow{gap:2px}
-  #folderBtn,#zipBtn{padding:0 1px;font-size:14px;letter-spacing:0}
-  #sortRow{gap:2px}
-  #bulkBtn{padding:0 1px;font-size:14px;letter-spacing:0}
-  #albumSortSeg{width:84px}
-  #albumSortSeg button{font-size:13px;letter-spacing:0}
-  #gridNav button{font-size:14px;padding:6px 0}
+@media (max-width:340px){
+  #folderBtn,#zipBtn{padding:0 4px}
+  #bulkBtn{padding:0 8px}
 }
 @media (prefers-reduced-motion:reduce){
   button{transition:none}
@@ -474,7 +492,7 @@ body.selecting .card.sel .check{background:var(--accent-strong);border-color:#ff
 
 <script>
 "use strict";
-const VERSION="v61";
+const VERSION="v62";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -1046,13 +1064,19 @@ async function renderAlbum(al,opts){
       const cell=e.target,im=cell.querySelector("img");
       if(im&&!im.src)loadThumbInto(curImages[+cell.dataset.i],im);
       io.unobserve(cell)}}},{rootMargin:"400px"});
+    /* v62: build into a fragment and observe after insertion, so
+       returning from the viewer to a big folder does one DOM
+       insertion instead of one per image */
+    const frag=document.createDocumentFragment(),cells=[];
     curImages.forEach((img,i)=>{
       const cell=document.createElement("div");cell.className="cell";cell.dataset.i=i;
       if(img.id===lastId)cell.classList.add("last");
       cell.classList.add("skel");const _im=document.createElement("img");
       _im.onload=()=>cell.classList.remove("skel");cell.appendChild(_im);
       cell.onclick=()=>openViewer(i);
-      grid.appendChild(cell);io.observe(cell)});
+      frag.appendChild(cell);cells.push(cell)});
+    grid.appendChild(frag);
+    cells.forEach(cell=>io.observe(cell));
     const lastCell=grid.querySelector(".cell.last");
     if(lastCell&&!opts.keepScroll)
       setTimeout(()=>lastCell.scrollIntoView({block:"center"}),50)}
@@ -1304,7 +1328,8 @@ let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
 let trackX=0,animRaf=0,animating=false,animDoneCb=null,dragOffset0=0,dragDy0=0;
 let dragTargetDx=0,dragTargetDy=0,followRaf=0,followLastT=0;
 let gestureAxis=null; /* v59: 'page' | 'down' | 'pinch', locked early */
-let viewerW=0;function refreshViewerW(){viewerW=viewer.clientWidth||window.innerWidth;return viewerW}
+let viewerW=0,viewerH=0;function refreshViewerW(){viewerW=viewer.clientWidth||window.innerWidth;
+  viewerH=viewer.clientHeight||window.innerHeight;return viewerW}
 /* v53: while swiping, the page chases the finger's target position at
    a fixed maximum speed instead of mirroring the finger 1:1: one
    screen width per ~150ms at most (v35 was ~220ms; the user found
@@ -1322,9 +1347,15 @@ function followStep(now){
   if(!dragging||scale>1)return;
   const dt=Math.min(50,Math.max(0,now-followLastT));followLastT=now;
   const maxStep=(viewerW||refreshViewerW())/150*dt; /* fixed speed cap */
+  /* v62: the down-swipe preview used the width-based cap too, so on
+     a tall phone the page fell behind the finger vertically and
+     then crept to catch up -- it read as the slide stopping
+     mid-drag. The Y cap now scales with the viewer height (same
+     150ms-per-screen rule); horizontal paging is unchanged. */
+  const maxStepY=(viewerH||window.innerHeight)/150*dt;
   const ddx=dragTargetDx-dx,ddy=dragTargetDy-dy;
   const stepX=Math.min(Math.abs(ddx),Math.max(maxStep,Math.abs(ddx)*dt/110));
-  const stepY=Math.min(Math.abs(ddy),Math.max(maxStep,Math.abs(ddy)*dt/110));
+  const stepY=Math.min(Math.abs(ddy),Math.max(maxStepY,Math.abs(ddy)*dt/110));
   dx+=Math.sign(ddx)*stepX;
   dy+=Math.sign(ddy)*stepY;
   if(Math.abs(dragTargetDx-dx)<0.5)dx=dragTargetDx;
@@ -1333,7 +1364,9 @@ function followStep(now){
   if(dx!==dragTargetDx||dy!==dragTargetDy)
     followRaf=requestAnimationFrame(followStep)}
 function startFollow(){
-  ensurePaintedRange(unitIdx-1,unitIdx+1);
+  /* v62: a down-locked gesture only moves the current page down;
+     neighbour pages were already ensured at pointerdown */
+  if(gestureAxis!=="down")ensurePaintedRange(unitIdx-1,unitIdx+1);
   if(followRaf)return;
   followLastT=performance.now();
   followRaf=requestAnimationFrame(followStep)}
@@ -1635,6 +1668,14 @@ function ensurePaintedRange(lo,hi){
     if(pageEls[u].classList.contains("offwin"))
       pageEls[u].classList.remove("offwin")}
 function updateWindow(){
+  /* v62: never run settle work (window narrowing, neighbour
+     decode starts, preload scheduling) while a drag or slide is
+     in progress -- a timer left over from the previous page turn
+     could fire mid down-swipe and hitch the return slide. Retry
+     shortly after; the work itself is unchanged. */
+  if(dragging||animating){
+    clearTimeout(windowTimer);
+    windowTimer=setTimeout(updateWindow,80);return}
   paintWindow();
   for(let u=unitIdx-1;u<=unitIdx+1;u++)
     if(pageEls[u])ensureUnit(u);
@@ -1716,8 +1757,13 @@ function animateCloseDown(){
      release it glides the rest of the way down with easeOutQuart
      before the grid appears -- never a sudden cut. */
   cancelAnim();stopFollow();
-  animating=true;ensurePaintedRange(unitIdx-1,unitIdx+1);
-  const H=viewer.clientHeight||window.innerHeight;
+  /* v62: only the current page slides down, so do not un-hide the
+     neighbour pages here (that forced layout/raster of full-screen
+     images in the release task), and cancel pending settle timers
+     so nothing heavy lands mid-slide. Duration/curve unchanged. */
+  clearTimeout(windowTimer);clearTimeout(swapTimer);
+  animating=true;
+  const H=viewerH||viewer.clientHeight||window.innerHeight;
   const fromDy=dy,dist=H-fromDy,dur=380;
   animUntil=performance.now()+dur+32;
   let t0=null;
