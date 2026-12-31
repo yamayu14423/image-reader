@@ -331,7 +331,7 @@ body.album-view #toast{bottom:calc(186px + env(safe-area-inset-bottom))}
 
 <script>
 "use strict";
-const VERSION="v58";
+const VERSION="v59";
 document.getElementById("verLabel").textContent=VERSION;
 document.getElementById("verLabel2").textContent="Image Reader "+VERSION;
 const $=id=>document.getElementById(id);
@@ -662,11 +662,13 @@ function setZoomOriginal(on){
   if(on){(units[unitIdx]||[]).forEach(pi=>{
     decodeOriginal(pi).then(im=>{
       if(!im||!zoomOriginal||!(units[unitIdx]||[]).includes(pi))return;
-      const fu=document.querySelector('#track .fullImg[data-page="'+pi+'"]');
+      const fu=fullImgEl(pi);
       if(fu)fu.src=im.src}).catch(()=>{})})}
-  else{document.querySelectorAll("#track .fullImg").forEach(fu=>{
-    const pi=+fu.dataset.page,dc=decodedCache.get(pi),oc=origCache.get(pi);
-    if(dc&&oc&&fu.src===oc.src)fu.src=dc.src})}}
+  else{/* only pages that were swapped to the original need restoring;
+          scanning every page of the folder on unzoom was wasted work */
+    for(const pi of origCache.keys()){
+      const fu=fullImgEl(pi),dc=decodedCache.get(pi),oc=origCache.get(pi);
+      if(fu&&dc&&oc&&fu.src===oc.src)fu.src=dc.src}}}
 const thumbCache=new Map();
 function thumbUrl(meta){
   if(!thumbCache.has(meta.id))
@@ -1158,6 +1160,7 @@ const pageEls=[];let units=[],unitIdx=0,effSpread=false;
 let animUntil=0,pendingFullSwaps=new Set(),swapTimer=null,windowTimer=null;
 let trackX=0,animRaf=0,animating=false,animDoneCb=null,dragOffset0=0,dragDy0=0;
 let dragTargetDx=0,dragTargetDy=0,followRaf=0,followLastT=0;
+let gestureAxis=null; /* v59: 'page' | 'down' | 'pinch', locked early */
 let viewerW=0;function refreshViewerW(){viewerW=viewer.clientWidth||window.innerWidth;return viewerW}
 /* v53: while swiping, the page chases the finger's target position at
    a fixed maximum speed instead of mirroring the finger 1:1: one
@@ -1187,26 +1190,57 @@ function followStep(now){
   if(dx!==dragTargetDx||dy!==dragTargetDy)
     followRaf=requestAnimationFrame(followStep)}
 function startFollow(){
-  paintWindow(1);
+  ensurePaintedRange(unitIdx-1,unitIdx+1);
   if(followRaf)return;
   followLastT=performance.now();
   followRaf=requestAnimationFrame(followStep)}
-function flushFullSwaps(){swapTimer=null;
-  const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
-  pis.forEach(pi=>applyFullToDomNow(pi))}
+function flushFullSwaps(){
+  /* v59: swapping thumb->full (src set + opacity transition) on the
+     exact landing frame competed with the last slide frames and
+     read as a small jolt (gaku) as the page arrived. Defer the
+     swaps a beat past landing; if another slide/drag has started
+     by then, keep holding them until that one settles. */
+  clearTimeout(swapTimer);
+  swapTimer=setTimeout(()=>{swapTimer=null;
+    if(animating||dragging){flushFullSwaps();return}
+    const pis=[...pendingFullSwaps];pendingFullSwaps.clear();
+    pis.forEach(pi=>applyFullToDomNow(pi))},90)}
+let pageToUnit=[];
 function buildUnits(){
   effSpread=!isVertical()&&spreadMode==="on"&&viewer.clientWidth>viewer.clientHeight;
-  units=[];
-  if(!effSpread){curImages.forEach((_,i)=>units.push([i]));return}
+  units=[];pageToUnit=[];
+  if(!effSpread){curImages.forEach((_,i)=>{units.push([i]);pageToUnit[i]=i});return}
   let i=0;
   if(firstSpread!=="yes"&&curImages.length){units.push([0]);i=1}
   for(;i<curImages.length;i+=2)
-    units.push(i+1<curImages.length?[i,i+1]:[i])}
+    units.push(i+1<curImages.length?[i,i+1]:[i]);
+  units.forEach((u,ui)=>u.forEach(pi=>pageToUnit[pi]=ui))}
+function fullImgEl(pi){
+  /* v59: look the <img> up through its page element instead of a
+     document-wide querySelector over every page in the folder */
+  const pg=pageEls[pageToUnit[pi]];
+  return pg?pg.querySelector('.fullImg[data-page="'+pi+'"]'):null}
+let savePosTimer=null,savePosPending=null;
+function flushReadingPosition(){
+  if(!savePosPending)return;
+  const{albumId,imageId,pi}=savePosPending;savePosPending=null;
+  clearTimeout(savePosTimer);savePosTimer=null;
+  localStorage.setItem("ir-last-"+albumId,imageId);
+  localStorage.setItem("ir-lastidx-"+albumId,String(pi));
+  localStorage.setItem("ir-lastview-"+albumId,String(Date.now()))}
 function saveReadingPosition(pi){
   if(!curAlbum||!curImages[pi])return;
-  localStorage.setItem("ir-last-"+curAlbum.id,curImages[pi].id);
-  localStorage.setItem("ir-lastidx-"+curAlbum.id,String(pi));
-  localStorage.setItem("ir-lastview-"+curAlbum.id,String(Date.now()))}
+  /* v59: coalesce the three synchronous localStorage writes.
+     Vertical scrolling crosses a page boundary often, and writing
+     on every crossing is main-thread work in the scroll path.
+     The latest position is flushed after a short pause, and on
+     pagehide/visibilitychange so resume is not lost. */
+  savePosPending={albumId:curAlbum.id,imageId:curImages[pi].id,pi};
+  clearTimeout(savePosTimer);
+  savePosTimer=setTimeout(flushReadingPosition,250)}
+window.addEventListener("pagehide",flushReadingPosition);
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden")flushReadingPosition()});
 function loadVerticalFull(pi){
   const el=verticalEls[pi];if(!el||el.dataset.fullLoading)return;
   el.dataset.fullLoading="1";
@@ -1301,14 +1335,28 @@ async function decodeDisplayImage(meta){
       if(longEdge<=target){probe.close&&probe.close()}
       else{
         const scale=target/longEdge;
-        const cv=document.createElement("canvas");
-        cv.width=Math.max(1,Math.round(probe.width*scale));
-        cv.height=Math.max(1,Math.round(probe.height*scale));
-        const ctx=cv.getContext("2d");
-        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-        ctx.drawImage(probe,0,0,cv.width,cv.height);
-        probe.close&&probe.close();
-        const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+        const cw=Math.max(1,Math.round(probe.width*scale));
+        const ch=Math.max(1,Math.round(probe.height*scale));
+        /* v59: OffscreenCanvas + convertToBlob keeps the encode off
+           the main thread path where available, so background
+           decoding ahead of the reader hitches page turns less */
+        let blob=null;
+        if(window.OffscreenCanvas){
+          const oc=new OffscreenCanvas(cw,ch);
+          const octx=oc.getContext("2d");
+          octx.imageSmoothingEnabled=true;octx.imageSmoothingQuality="high";
+          octx.drawImage(probe,0,0,cw,ch);
+          probe.close&&probe.close();
+          blob=await oc.convertToBlob({type:"image/jpeg",quality:0.88}).catch(()=>null);
+        }else{
+          const cv=document.createElement("canvas");
+          cv.width=cw;cv.height=ch;
+          const ctx=cv.getContext("2d");
+          ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+          ctx.drawImage(probe,0,0,cw,ch);
+          probe.close&&probe.close();
+          blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+        }
         if(blob){
           const im=new Image();im.decoding="async";
           im.src=cacheUrl("d:"+meta.id+"@"+target,blob);
@@ -1338,7 +1386,7 @@ function trimDecodedCache(){
   for(const pi of far){
     if(decodedCache.size<=28)break;
     decodedCache.delete(pi);
-    const fu=track.querySelector('.fullImg[data-page="'+pi+'"]');
+    const fu=fullImgEl(pi);
     if(fu){fu.classList.remove("on");fu.removeAttribute("src");
       if(fu.parentElement)fu.parentElement.classList.remove("full-on")}}}
 let thumbQueueRunning=false;
@@ -1368,7 +1416,7 @@ function preloadAllThumbs(){
         thumbImgCache.set(pi,im);
         const th=track.querySelector('.thumbImg[data-page="'+pi+'"]');
         if(th&&!th.src)th.src=url}catch(_){}}};
-  Promise.all([worker(),worker()])
+  Promise.all([worker()]) /* v59: one thumb worker, less decoder contention */
     .finally(()=>{thumbQueueRunning=false})}
 let decodeWorkers=0;
 function scheduleBackgroundDecode(){
@@ -1379,7 +1427,7 @@ function scheduleBackgroundDecode(){
   for(let d=0;d<units.length;d++){
     for(const u of d===0?[unitIdx]:[unitIdx+d,unitIdx-d]){
       if(units[u])order.push(...units[u])}
-    if(order.length>=32)break}
+    if(order.length>=20)break}
   decodeQueue=order.filter(pi=>!decodedCache.has(pi)&&!decodingCache.has(pi));
   while(decodeWorkers<1&&decodeQueue.length){
     decodeWorkers++;
@@ -1393,7 +1441,7 @@ function scheduleBackgroundDecode(){
       decodeWorkers--})()}}
 function applyFullToDomNow(pi,instant){
   const dc=decodedCache.get(pi);if(!dc)return;
-  const fu=track.querySelector('.fullImg[data-page="'+pi+'"]');
+  const fu=fullImgEl(pi);
   if(fu&&!fu.classList.contains("on")){
     if(instant)fu.classList.add("instant");
     fu.src=dc.src;fu.classList.add("on");
@@ -1432,6 +1480,17 @@ function paintWindow(radius){
   for(let u=Math.max(0,lo);u<=Math.min(pageEls.length-1,hi);u++)
     pageEls[u].classList.toggle("offwin",Math.abs(u-unitIdx)>r);
   paintCenter=unitIdx;paintRadius=r}
+function ensurePaintedRange(lo,hi){
+  /* v59: before/during a slide only UN-hide the pages the slide can
+     show (prev/current/next). Narrowing the window (display:none on
+     the page that just left, display:block on the new far page)
+     used to happen in the same task as the first animation frame,
+     forcing layout/raster of a full-screen image right as the page
+     started moving -- one source of the occasional gaku. The
+     narrowing now happens in updateWindow() after settling. */
+  for(let u=Math.max(0,lo);u<=Math.min(pageEls.length-1,hi);u++)
+    if(pageEls[u].classList.contains("offwin"))
+      pageEls[u].classList.remove("offwin")}
 function updateWindow(){
   paintWindow();
   for(let u=unitIdx-1;u<=unitIdx+1;u++)
@@ -1443,7 +1502,7 @@ function updateWindowSoon(){
      after the slide settles, never during it. The only thing done up
      front is widening the painted window so the incoming page is
      already rendered before the first animation frame. */
-  paintWindow();
+  ensurePaintedRange(unitIdx-1,unitIdx+1);
   clearTimeout(windowTimer);
   const wait=Math.max(0,animUntil-performance.now());
   windowTimer=setTimeout(updateWindow,wait+40)}
@@ -1486,14 +1545,26 @@ function animateTo(target,onDone,initVel){
   let dur=isSwipe?Math.max(180,Math.min(400,450*Math.pow(frac,0.8))):450;
   if(isSwipe)dur*=1-Math.min(0.15,vIn*0.08);
   dur=Math.round(dur);
-  animating=true;animDoneCb=onDone||null;paintWindow(1);
+  animating=true;animDoneCb=onDone||null;ensurePaintedRange(unitIdx-1,unitIdx+1);
   animUntil=performance.now()+dur+32;
   vel=0; /* consumed: a later tap/key turn must not inherit flick speed */
+  /* v59: velocity-matched easing. easeOutCubic starts at 3x the
+     average speed, so a tap jumped from rest to ~2.8px/ms in the
+     first frame and a swipe suddenly accelerated away from the
+     finger's speed on release -- both read as a gaku at the start
+     of the turn. A cubic Hermite with the initial slope matched to
+     the incoming velocity (gentle 1.4x average for a tap from
+     rest) and zero slope at landing keeps the same duration and
+     soft landing without the initial lurch. */
+  const m0=isSwipe
+    ?Math.max(0.6,Math.min(2,Math.abs(initVel||0)*dur/Math.max(1,Math.abs(dist))))
+    :1.4;
   let t0=null;const dyFrom=dy;
   const step=now=>{
     if(t0===null)t0=now;
     const t=Math.min(1,(now-t0)/dur);
-    const e=1-Math.pow(1-t,3); /* easeOutCubic glide */
+    const t2=t*t,t3=t2*t;
+    const e=(-2*t3+3*t2)+m0*(t3-2*t2+t); /* Hermite, e(0)=0 e(1)=1 e'(1)=0 */
     trackX=from+dist*e;dy=dyFrom*(1-e);paintTrack();
     if(t<1){animRaf=requestAnimationFrame(step);return}
     animRaf=0;animating=false;trackX=target;dy=0;paintTrack();
@@ -1507,7 +1578,7 @@ function animateCloseDown(){
      release it glides the rest of the way down with easeOutQuart
      before the grid appears -- never a sudden cut. */
   cancelAnim();stopFollow();
-  animating=true;paintWindow(1);
+  animating=true;ensurePaintedRange(unitIdx-1,unitIdx+1);
   const H=viewer.clientHeight||window.innerHeight;
   const fromDy=dy,dist=H-fromDy,dur=380;
   animUntil=performance.now()+dur+32;
@@ -1524,17 +1595,26 @@ function animateCloseDown(){
 function renderTrack(anim){
   if(anim){animateTo(baseX()+dx)}
   else{cancelAnim();trackX=baseX()+dx;paintTrack()}}
+let zoomPageEl=null;
 function applyZoom(){
   const pg=pageEls[unitIdx];if(!pg)return;
+  zoomPageEl=pg;
   pg.style.transform="translate("+panX+"px,"+panY+"px) scale("+scale+")";
   setZoomOriginal(scale>1.05)}
 function resetZoom(){scale=1;panX=0;panY=0;
-  pageEls.forEach(pg=>pg.style.transform="");
+  /* v59: only the page that was actually zoomed needs clearing.
+     Writing style.transform on every page of a big folder ran in
+     the same task as every page turn's first frame. */
+  if(zoomPageEl){zoomPageEl.style.transform="";zoomPageEl=null}
   setZoomOriginal(false)}
 function setUnit(n,anim,initVel){
   unitIdx=Math.max(0,Math.min(units.length-1,n));
   idx=(units[unitIdx]||[0])[0];
-  dx=0;dy=0;resetZoom();updatePill();updateViewerFolderNav();
+  dx=0;dy=0;resetZoom();updatePill();
+  /* v59: prev/next folder targets do not change while paging
+     inside one folder, and recomputing them (sort + recursive
+     readable-album walk) on every turn was main-thread work in
+     the turn's first task. showUI()/openViewer() refresh them. */
   if(isVertical()){
     saveReadingPosition(idx);
     scrollVerticalToPage(idx,anim?"smooth":"auto");
@@ -1543,7 +1623,7 @@ function setUnit(n,anim,initVel){
      its neighbours) are painted and, if already decoded, showing the
      full image -- so nothing changes appearance during or after the
      slide, and no frame is ever dark */
-  paintWindow(1);
+  ensurePaintedRange(unitIdx-1,unitIdx+1);
   [unitIdx-1,unitIdx,unitIdx+1].forEach(u=>{
     const pg=pageEls[u];if(!pg||!units[u])return;
     units[u].forEach((pi,i)=>{
@@ -1556,8 +1636,19 @@ function setUnit(n,anim,initVel){
         requestAnimationFrame(()=>requestAnimationFrame(()=>fu.classList.remove("instant")))}})});
   const u=units[unitIdx];
   const after=()=>{
-    updateWindow();
-    if(u)saveReadingPosition(u[0])};
+    /* v59: settle work (window narrowing, ensure/decode scheduling,
+       thumbnail window, 3 localStorage writes) used to run in the
+       landing frame's task, so a quick next tap/swipe started
+       while it was still running and hitched. Run it just after
+       landing instead; if the user is already turning again, wait
+       for that turn to settle (bounded, so preload still happens
+       during rapid paging). */
+    let waited=0;
+    const run=()=>{
+      if((animating||dragging)&&waited<600){waited+=80;setTimeout(run,80);return}
+      updateWindow();
+      if(u)saveReadingPosition(u[0])};
+    setTimeout(run,50)};
   if(anim)animateTo(baseX(),after,initVel);
   else{cancelAnim();trackX=baseX();paintTrack();after()}}
 function setIdx(page,anim){
@@ -1706,11 +1797,12 @@ viewer.addEventListener("pointerdown",e=>{
      e.target.closest("#pagePill")||e.target.closest("#verticalTrack"))return;
   viewer.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===1){dragging=true;moved=false;paintWindow();
+  if(pointers.size===1){dragging=true;moved=false;gestureAxis=null;
+    ensurePaintedRange(unitIdx-1,unitIdx+1);
     cancelAnim(); /* grabbing mid-slide keeps the exact current offset */
     dragOffset0=trackX-baseX();
     startX=lastX=prevX=e.clientX;startY=prevY=e.clientY;dx=dragOffset0;dragDy0=dy;dragTargetDx=dx;dragTargetDy=dy;vel=0;lastT=performance.now()}
-  else if(pointers.size===2){stopFollow();
+  else if(pointers.size===2){stopFollow();gestureAxis="pinch";
     const p=[...pointers.values()];
     pinchDist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);pinchScale=scale;moved=true}});
 viewer.addEventListener("pointermove",e=>{
@@ -1732,13 +1824,27 @@ viewer.addEventListener("pointermove",e=>{
   lastX=e.clientX;lastT=now;
   if(scale>1){panX+=e.clientX-prevX;panY+=e.clientY-prevY;prevX=e.clientX;prevY=e.clientY;applyZoom();return}
   prevX=e.clientX;prevY=e.clientY;
+  /* v59: lock the gesture axis early so a page swipe and the
+     swipe-down-to-grid can never mix. The down gesture only wins
+     when the opening movement is clearly downward-dominant
+     (my well over |mx|); anything horizontal-ish, diagonal, or
+     upward locks to paging for the whole gesture, and its dy is
+     ignored completely -- a page swipe that arcs downward no
+     longer drags the page down or closes the viewer. Likewise a
+     locked down gesture does not slide the page sideways. */
+  if(!gestureAxis&&Math.hypot(mx,my)>16)
+    gestureAxis=(my>20&&my>Math.abs(mx)*1.6)?"down":"page";
   /* v32: only the target follows the finger; the page itself chases
      it at the fixed speed cap in followStep */
-  dragTargetDx=dragOffset0+mx;dragTargetDy=dragDy0;
-  const atStart=dirMode==="right"?mx<0:mx>0, atEnd=dirMode==="right"?mx>0:mx<0;
-  if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))
-    dragTargetDx=dragOffset0+mx*0.35; /* edge resistance */
-  if(my>0&&my>Math.abs(mx))dragTargetDy=dragDy0+my*0.6; /* swipe-down preview */
+  if(gestureAxis==="down"){
+    dragTargetDx=dragOffset0;
+    dragTargetDy=dragDy0+Math.max(0,my-12)*0.55; /* swipe-down preview, after a small dead zone */
+  }else{
+    dragTargetDx=dragOffset0+mx;dragTargetDy=dragDy0;
+    const atStart=dirMode==="right"?mx<0:mx>0, atEnd=dirMode==="right"?mx>0:mx<0;
+    if((unitIdx===0&&atStart)||(unitIdx===units.length-1&&atEnd))
+      dragTargetDx=dragOffset0+mx*0.35; /* edge resistance */
+  }
   startFollow()});
 function endPointer(e){
   if(!pointers.has(e.pointerId))return;
@@ -1760,7 +1866,15 @@ function endPointer(e){
       dx=0;dy=0;renderTrack(true)}
     return}
   const my=e.clientY-startY,mx=e.clientX-startX;
-  if(my>90&&my>Math.abs(mx)){animateCloseDown();return}
+  /* v59: swipe-down-to-grid was too eager (90px and merely
+     my>|mx|), so page swipes with a downward drift could close
+     the viewer. It now needs the axis locked to "down" from the
+     opening movement (see pointermove), a longer pull (125px),
+     and clear vertical dominance. A down-locked gesture that
+     falls short just settles back -- it never turns a page. */
+  if(gestureAxis==="down"){
+    if(my>125&&my>Math.abs(mx)*1.3){animateCloseDown();return}
+    dx=0;animateTo(baseX(),null,0);return} /* dy eases back in animateTo, no snap */
   /* judge by where the finger dragged to (target), not by how far
      the speed-capped page has caught up yet */
   const fwd=dirMode==="right"?(dragTargetDx>w*0.18||vel>0.45):(dragTargetDx<-w*0.18||vel<-0.45);
@@ -1842,10 +1956,17 @@ document.querySelectorAll("#settings .seg button").forEach(b=>{
     refreshSegs()}});
 /* v57: brightness slider applies live (visible behind the drawer
    when opened from the viewer) and persists immediately */
+let brightnessSaveTimer=null;
 $("brightnessRange").addEventListener("input",e=>{
   brightness=clampBrightness(e.target.value);
-  localStorage.setItem("ir-brightness",String(brightness));
-  applyBrightness()});
+  applyBrightness();
+  /* v59: persist after the drag settles, not on every input tick */
+  clearTimeout(brightnessSaveTimer);
+  brightnessSaveTimer=setTimeout(()=>
+    localStorage.setItem("ir-brightness",String(brightness)),250)});
+$("brightnessRange").addEventListener("change",()=>{
+  clearTimeout(brightnessSaveTimer);
+  localStorage.setItem("ir-brightness",String(brightness))});
 $("brightnessRange").addEventListener("keydown",e=>e.stopPropagation());
 refreshSegs();applySpreadLine();applyBrightness();paintAlbumSortBtn();
 window.addEventListener("resize",updateSegThumbs);
